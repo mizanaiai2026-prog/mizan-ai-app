@@ -2,18 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: dark;
-}
-
 html,
 body {
-  background-color: #0b0f19;
-  color: #f8fafc;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  overflow-x: hidden;
+}
+
+body.privacy-blur .money-val {
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 0.25s ease;
+}
+
+.money-val {
+  transition: filter 0.25s ease;
 }
 
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 12px);
+  padding-bottom: env(safe-area-inset-bottom, 10px);
 }
