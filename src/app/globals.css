@@ -138,3 +138,18 @@ body.privacy-blur .money-val {
 .animate-text-reveal { opacity: 0; animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards; }
 .animate-text-reveal-delay { opacity: 0; animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards; }
 .animate-intro-exit { animation: introFadeOut 0.4s ease-in forwards; }
+
+@keyframes slideInFromLeft {
+  from { opacity: 0; transform: translateX(-22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slideInFromRight {
+  from { opacity: 0; transform: translateX(22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.animate-slide-next {
+  animation: slideInFromLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-slide-prev {
+  animation: slideInFromRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

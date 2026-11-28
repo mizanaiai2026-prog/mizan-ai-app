@@ -33,11 +33,14 @@ export async function POST(req: Request) {
       allow_new_signups: body?.allow_new_signups !== false,
       force_update_enabled: Boolean(body?.force_update_enabled),
       force_update_url: String(body?.force_update_url || "").trim(),
+      force_sync_message: String(body?.force_sync_message || "").trim(),
       default_currency: String(body?.default_currency || "EGP"),
       privacy_policy_url: String(body?.privacy_policy_url || "").trim(),
       terms_url: String(body?.terms_url || "").trim(),
       support_contact: String(body?.support_contact || "support@mizan-ai.app"),
+      support_whatsapp: String(body?.support_whatsapp || "").trim(),
       min_app_version: String(body?.min_app_version || "1.0.0"),
+      config_version: Date.now(),
       updated_at: new Date().toISOString(),
     };
 

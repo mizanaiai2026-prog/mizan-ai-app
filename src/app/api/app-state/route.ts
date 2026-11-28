@@ -22,7 +22,7 @@ export async function GET() {
         admin
           .from("profiles")
           .select(
-            "id, user_code, referral_code, referred_by, referrals_count, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, accepted_terms_at, app_data"
+            "id, user_code, referral_code, referred_by, referrals_count, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, accepted_terms_at, avatar_url, app_data"
           )
           .eq("id", user.id)
           .maybeSingle(),
@@ -150,6 +150,7 @@ export async function GET() {
         ban_reason: profile.ban_reason || "",
         ai_requests_used: Number(profile.ai_requests_used) || 0,
         accepted_terms_at: profile.accepted_terms_at || null,
+        avatar_url: profile.avatar_url || "",
       },
       appData: profile.app_data || {},
       globalSettings,
@@ -192,6 +193,7 @@ export async function POST(req: Request) {
     if (body?.fullName !== undefined) updatePayload.full_name = String(body.fullName).trim();
     if (body?.country !== undefined) updatePayload.country = String(body.country).trim();
     if (body?.gender !== undefined) updatePayload.gender = String(body.gender).trim();
+    if (body?.avatarUrl !== undefined) updatePayload.avatar_url = String(body.avatarUrl);
     if (body?.age !== undefined) {
       const a = Number(body.age);
       updatePayload.age = a > 0 && a < 120 ? a : null;
