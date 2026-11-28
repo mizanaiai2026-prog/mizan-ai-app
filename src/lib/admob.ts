@@ -1,19 +1,14 @@
 import { Capacitor } from "@capacitor/core";
-import {
-  AdMob,
-  BannerAdSize,
-  BannerAdPosition,
-  type BannerAdOptions,
-  type AdOptions,
-} from "@capacitor-community/admob";
+import { AdMob, type AdOptions } from "@capacitor-community/admob";
 import { normalizePlan } from "./plan-limits";
 
-// أكواد التجربة الرسمية من جوجل (استبدلها بأكوادك الحقيقية قبل النشر على جوجل بلاي)
-const TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
+// أكواد التجربة الرسمية من جوجل (استبدلها بأكوادك الحقيقية قبل النشر على Google Play)
 const TEST_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712";
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 let initialized = false;
-let actionCounter = 0;
+let adInterval: ReturnType<typeof setInterval> | null = null;
+let lastAdTimestamp = 0;
 
 export async function initAdsForUser(
   plan?: string | null,
@@ -21,51 +16,57 @@ export async function initAdsForUser(
   billingCycle?: string | null,
   adsEnabledGlobal = true
 ) {
-  if (!Capacitor.isNativePlatform()) return;
+  // إيقاف أي مؤقت قديم أولاً
+  stopFiveMinuteAdTimer();
 
   const userPlan = normalizePlan(plan, expiresAt, billingCycle);
-
   if (!adsEnabledGlobal || userPlan === "plus") {
-    await hideBannerAd();
     return;
   }
 
-  try {
-    if (!initialized) {
-      await AdMob.initialize({ initializeForTesting: true });
-      initialized = true;
+  if (Capacitor.isNativePlatform()) {
+    try {
+      if (!initialized) {
+        await AdMob.initialize({ initializeForTesting: true });
+        initialized = true;
+      }
+      // إخفاء أي بانر سفلي حتى لا يغطي أزرار التطبيق إطلاقاً
+      await AdMob.hideBanner().catch(() => {});
+    } catch (err) {
+      console.warn("AdMob init skipped:", err);
     }
-    await showBannerAd();
-  } catch (err) {
-    console.warn("AdMob init skipped:", err);
+  }
+
+  // إعلان إجباري (Interstitial) كل 5 دقائق بالضبط لمستخدمي Free بدون تغطية أي أيقونات
+  lastAdTimestamp = Date.now();
+  adInterval = setInterval(async () => {
+    await triggerMandatoryInterstitial();
+  }, FIVE_MINUTES_MS);
+}
+
+export function stopFiveMinuteAdTimer() {
+  if (adInterval) {
+    clearInterval(adInterval);
+    adInterval = null;
   }
 }
 
-export async function showBannerAd() {
+export async function triggerMandatoryInterstitial() {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    const options: BannerAdOptions = {
-      adId: TEST_BANNER_ID,
-      adSize: BannerAdSize.ADAPTIVE_BANNER,
-      position: BannerAdPosition.BOTTOM_CENTER,
-      margin: 68,
+    const options: AdOptions = {
+      adId: TEST_INTERSTITIAL_ID,
       isTesting: true,
     };
-    await AdMob.showBanner(options);
+    await AdMob.prepareInterstitial(options);
+    await AdMob.showInterstitial();
+    lastAdTimestamp = Date.now();
   } catch (err) {
-    console.warn("Banner error:", err);
+    console.warn("Interstitial skipped:", err);
   }
 }
 
-export async function hideBannerAd() {
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    await AdMob.hideBanner();
-  } catch {
-    // Ignore when no banner is visible
-  }
-}
-
+// يتم استدعاؤها عند بعض العمليات، لكنها تلتزم بقاعدة الـ 5 دقائق حتى لا تزعج المستخدم
 export async function maybeShowInterstitialAd(
   plan?: string | null,
   expiresAt?: string | null,
@@ -74,18 +75,6 @@ export async function maybeShowInterstitialAd(
 ) {
   if (!Capacitor.isNativePlatform()) return;
   if (!adsEnabledGlobal || normalizePlan(plan, expiresAt, billingCycle) === "plus") return;
-
-  actionCounter += 1;
-  if (actionCounter % 4 !== 0) return;
-
-  try {
-    const options: AdOptions = {
-      adId: TEST_INTERSTITIAL_ID,
-      isTesting: true,
-    };
-    await AdMob.prepareInterstitial(options);
-    await AdMob.showInterstitial();
-  } catch (err) {
-    console.warn("Interstitial error:", err);
-  }
+  if (Date.now() - lastAdTimestamp < FIVE_MINUTES_MS) return;
+  await triggerMandatoryInterstitial();
 }

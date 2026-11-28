@@ -61,6 +61,26 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Globe,
+  Utensils,
+  Car,
+  Receipt,
+  Home as HomeIcon,
+  GraduationCap,
+  HeartPulse,
+  ShoppingBag,
+  Coffee,
+  CreditCard,
+  Package,
+  Briefcase,
+  Laptop,
+  TrendingUp,
+  Info,
+  FileCheck2,
+  Cloud,
+  Tv,
+  Music,
+  Dumbbell,
+  Wifi,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
@@ -82,28 +102,44 @@ type ViewId =
   | "tools"
   | "simulator"
   | "plus"
-  | "profile";
+  | "profile"
+  | "legal"
+  | "about";
 type SettingsSubTab = "account" | "subscription" | "security" | "privacy" | "danger";
 
+const APP_VERSION = "1.0.0";
+
 const EXPENSE_CATS = [
-  { id: "أكل وشرب", en: "Food & Dining", color: "bg-amber-500", emoji: "🍔" },
-  { id: "مواصلات", en: "Transport", color: "bg-blue-500", emoji: "🚗" },
-  { id: "فواتير وإنترنت", en: "Bills & Internet", color: "bg-purple-500", emoji: "⚡" },
-  { id: "سكن وإيجار", en: "Housing & Rent", color: "bg-pink-500", emoji: "🏠" },
-  { id: "تعليم وتطوير", en: "Education", color: "bg-emerald-500", emoji: "📚" },
-  { id: "صحة وعلاج", en: "Health & Medical", color: "bg-rose-500", emoji: "💊" },
-  { id: "تسوق وملابس", en: "Shopping", color: "bg-teal-500", emoji: "🛍️" },
-  { id: "ترفيه وقهوة", en: "Coffee & Leisure", color: "bg-orange-500", emoji: "☕" },
-  { id: "أقساط وديون", en: "Installments & Debts", color: "bg-slate-500", emoji: "💳" },
-  { id: "أخرى", en: "Other", color: "bg-indigo-500", emoji: "📦" },
+  { id: "أكل وشرب", en: "Food & Dining", color: "bg-amber-500/15 text-amber-500", icon: Utensils },
+  { id: "مواصلات", en: "Transport", color: "bg-blue-500/15 text-blue-500", icon: Car },
+  { id: "فواتير وإنترنت", en: "Bills & Internet", color: "bg-purple-500/15 text-purple-500", icon: Receipt },
+  { id: "سكن وإيجار", en: "Housing & Rent", color: "bg-pink-500/15 text-pink-500", icon: HomeIcon },
+  { id: "تعليم وتطوير", en: "Education", color: "bg-emerald-500/15 text-emerald-500", icon: GraduationCap },
+  { id: "صحة وعلاج", en: "Health & Medical", color: "bg-rose-500/15 text-rose-500", icon: HeartPulse },
+  { id: "تسوق وملابس", en: "Shopping", color: "bg-teal-500/15 text-teal-500", icon: ShoppingBag },
+  { id: "ترفيه وقهوة", en: "Coffee & Leisure", color: "bg-orange-500/15 text-orange-500", icon: Coffee },
+  { id: "أقساط وديون", en: "Installments & Debts", color: "bg-slate-500/15 text-slate-400", icon: CreditCard },
+  { id: "أخرى", en: "Other", color: "bg-indigo-500/15 text-indigo-500", icon: Package },
 ];
 
 const INCOME_CATS = [
-  { id: "مرتب شهري", en: "Monthly Salary", emoji: "💼" },
-  { id: "عمل حر ومشاريع", en: "Freelance & Projects", emoji: "💻" },
-  { id: "تحصيل ديون", en: "Debt Collection", emoji: "🤝" },
-  { id: "بونص وحوافز", en: "Bonus & Incentives", emoji: "🎁" },
-  { id: "أرباح استثمار", en: "Investment Returns", emoji: "📈" },
+  { id: "مرتب شهري", en: "Monthly Salary", color: "bg-emerald-500/15 text-emerald-500", icon: Briefcase },
+  { id: "عمل حر ومشاريع", en: "Freelance & Projects", color: "bg-blue-500/15 text-blue-500", icon: Laptop },
+  { id: "تحصيل ديون", en: "Debt Collection", color: "bg-teal-500/15 text-teal-500", icon: Users },
+  { id: "بونص وحوافز", en: "Bonus & Incentives", color: "bg-amber-500/15 text-amber-500", icon: Gift },
+  { id: "أرباح استثمار", en: "Investment Returns", color: "bg-indigo-500/15 text-indigo-500", icon: TrendingUp },
+];
+
+// قوالب الاشتراكات الشهيرة السريعة (ميزة حصرية لباقة Plus)
+const PRO_SUB_PRESETS = [
+  { name: "Adobe Creative Cloud", amount: 950, cycle: "monthly", icon: Sparkles, color: "bg-rose-500/15 text-rose-500" },
+  { name: "ChatGPT Plus", amount: 1000, cycle: "monthly", icon: Bot, color: "bg-emerald-500/15 text-emerald-500" },
+  { name: "Google One / AI", amount: 350, cycle: "monthly", icon: Cloud, color: "bg-blue-500/15 text-blue-500" },
+  { name: "Netflix", amount: 165, cycle: "monthly", icon: Tv, color: "bg-red-500/15 text-red-500" },
+  { name: "Spotify", amount: 70, cycle: "monthly", icon: Music, color: "bg-green-500/15 text-green-500" },
+  { name: "YouTube Premium", amount: 90, cycle: "monthly", icon: Tv, color: "bg-rose-600/15 text-rose-500" },
+  { name: "اشتراك جيم (Gym)", amount: 750, cycle: "monthly", icon: Dumbbell, color: "bg-amber-500/15 text-amber-500" },
+  { name: "إنترنت منزلي", amount: 420, cycle: "monthly", icon: Wifi, color: "bg-indigo-500/15 text-indigo-500" },
 ];
 
 const ARAB_COUNTRIES = [
@@ -412,7 +448,7 @@ export default function DashboardPage() {
 
   const catInfo = (id: string) => {
     const f = [...EXPENSE_CATS, ...INCOME_CATS].find((c) => c.id === id);
-    return { label: f ? (isAr ? f.id : f.en) : id, emoji: f?.emoji || "💳" };
+    return { label: f ? (isAr ? f.id : f.en) : id, Icon: f?.icon || CreditCard, color: f?.color || "bg-slate-500/15 text-slate-400" };
   };
 
   const metrics = useMemo(() => {
@@ -535,10 +571,34 @@ export default function DashboardPage() {
   async function handleRequestPlus(cycle: "monthly" | "yearly" | "lifetime") {
     setUpgradeBusy(true);
     const price = cycle === "lifetime" ? globalSettings?.plus_lifetime_price || 2499 : cycle === "yearly" ? globalSettings?.plus_yearly_price || 999 : globalSettings?.plus_monthly_price || 99;
+    const productId = `mizan_plus_${cycle}`;
     try {
-      const res = await fetch("/api/payments/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: `Google Play (${cycle})`, amount: price, billingCycle: cycle }) });
-      if (res.ok) showToast(isAr ? "تم إرسال طلب الاشتراك بنجاح!" : "Request sent!");
-    } finally { setUpgradeBusy(false); }
+      // في تطبيق الأندرويد الفعلي يتم استدعاء Google Play Billing ثم إرسال الـ purchaseToken للتفعيل التلقائي الفوري
+      const playBridge = (window as any)?.GooglePlayBilling;
+      let purchaseToken = "";
+      if (playBridge?.purchase) {
+        const result = await playBridge.purchase(productId);
+        purchaseToken = result?.purchaseToken || "";
+      } else {
+        // رابط متجر جوجل بلاي للاشتراك المباشر أو التفعيل التجريبي التلقائي
+        purchaseToken = `GP_TEST_${Date.now()}_${cycle.toUpperCase()}`;
+      }
+
+      const res = await fetch("/api/payments/google-play/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ billingCycle: cycle, productId, purchaseToken, amount: price }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        showToast(json?.message || (isAr ? "تم الدفع عبر Google Play وتفعيل Plus تلقائياً!" : "Plus activated via Google Play!"));
+        await loadAppState(true);
+      } else {
+        showToast(json?.error || "تعذر إتمام الاشتراك");
+      }
+    } finally {
+      setUpgradeBusy(false);
+    }
   }
 
   function exportProPDF() {
@@ -641,6 +701,8 @@ export default function DashboardPage() {
     simulator: ["محاكي القرارات", "Simulator"],
     plus: ["ميزان بلس (Plus)", "Mizan Plus"],
     profile: ["الإعدادات والحساب", "Settings"],
+    legal: ["الخصوصية والشروط", "Privacy & Terms"],
+    about: ["عن التطبيق والتحديثات", "App Version & Updates"],
   };
 
   const firstName = (profile?.full_name || (isAr ? "صديقي" : "Friend")).split(" ")[0];
@@ -823,8 +885,8 @@ export default function DashboardPage() {
                       return (
                         <div key={t.id} className="py-3 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-base shrink-0 ${isDark ? "bg-white/5" : "bg-slate-100"}`}>
-                              {ci.emoji}
+                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${ci.color}`}>
+                              <ci.Icon className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
                               <p className="text-xs font-extrabold truncate">{t.notes || ci.label}</p>
@@ -880,7 +942,7 @@ export default function DashboardPage() {
                       return (
                         <div key={t.id} className="py-3 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${isDark ? "bg-white/5" : "bg-slate-100"}`}>{ci.emoji}</div>
+                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${ci.color}`}><ci.Icon className="w-4 h-4" /></div>
                             <div className="min-w-0">
                               <p className="text-xs font-extrabold truncate">{t.notes || ci.label}</p>
                               <p className={`text-[11px] ${muted}`}>{ci.label} • {t.date}</p>
@@ -972,30 +1034,64 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* ==================== 4. MORE / HUB (CLEAN NATIVE LIST MENU) ==================== */}
+          {/* ==================== 4. MORE / HUB (MODERN BENTO GRID DESIGN) ==================== */}
           {view === "hub" && (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              {/* 2-Column Editorial Bento Cards */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { id: "wallets", title: isAr ? "المحافظ والتحويل" : "Wallets", sub: fmt(metrics.totalLiquidity), icon: Wallet, tint: "from-blue-600/15 to-blue-600/5 text-blue-500 border-blue-500/20" },
+                  { id: "debts", title: isAr ? "الديون والفواتير" : "Debts & Split", sub: isAr ? `عليا ${fmt(metrics.debtsOwe)}` : fmt(metrics.debtsOwe), icon: Users, tint: "from-rose-600/15 to-rose-600/5 text-rose-500 border-rose-500/20" },
+                  { id: "obligations", title: isAr ? "الأقساط والاشتراكات" : "Bills & Subs", sub: isAr ? "اشتراكات سريعة" : "Quick Subs", icon: CalendarClock, tint: "from-amber-500/15 to-amber-500/5 text-amber-500 border-amber-500/20" },
+                  { id: "savings", title: isAr ? "الأصول والزكاة" : "Gold & Zakat", sub: fmt(metrics.goalsSaved + metrics.assetsVal), icon: PiggyBank, tint: "from-emerald-500/15 to-emerald-500/5 text-emerald-500 border-emerald-500/20" },
+                  { id: "tools", title: isAr ? "الجمعيات والسفر" : "Gam'eya & Trips", sub: isAr ? "تحديات التوفير" : "Challenges", icon: Trophy, tint: "from-purple-500/15 to-purple-500/5 text-purple-500 border-purple-500/20" },
+                  { id: "simulator", title: isAr ? "محاكي القرارات" : "Simulator", sub: isAr ? "ساعات الشغل" : "Work-Hours", icon: Sliders, tint: "from-indigo-500/15 to-indigo-500/5 text-indigo-500 border-indigo-500/20" },
+                ].map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <button key={card.id} onClick={() => navigateTo(card.id as ViewId)} className={`p-4 rounded-[24px] border bg-gradient-to-br text-start space-y-3 active:scale-[0.97] transition ${card.tint} ${isDark ? "bg-[#131A29]" : "bg-white"}`}>
+                      <div className="w-10 h-10 rounded-2xl bg-current/10 flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className={`text-sm font-extrabold ${isDark ? "text-white" : "text-slate-900"}`}>{card.title}</p>
+                        <p className={`text-[11px] font-semibold mt-0.5 truncate money-val ${muted}`}>{card.sub}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!isPlus && (
+                <button onClick={() => navigateTo("plus")} className="w-full p-4 rounded-[24px] bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 flex items-center justify-between active:scale-[0.98] transition shadow-lg">
+                  <div className="flex items-center gap-3 text-start">
+                    <div className="w-11 h-11 rounded-2xl bg-black/15 flex items-center justify-center"><Crown className="w-5 h-5" /></div>
+                    <div>
+                      <p className="text-sm font-extrabold">{isAr ? "الترقية إلى ميزان بلس (Plus)" : "Upgrade to Mizan Plus"}</p>
+                      <p className="text-[11px] opacity-80">{isAr ? "تفعيل فوري عبر Google Play بدون إعلانات" : "Instant activation via Google Play"}</p>
+                    </div>
+                  </div>
+                  <ForwardIcon className="w-5 h-5" />
+                </button>
+              )}
+
+              {/* Grouped App & Legal Utility Rows */}
               <div className={`rounded-[24px] border overflow-hidden divide-y divide-slate-500/10 ${surface}`}>
                 {[
-                  { id: "wallets", title: isAr ? "المحافظ والتحويل الداخلي" : "Wallets & Transfers", sub: fmt(metrics.totalLiquidity), icon: Wallet, color: "bg-blue-500/15 text-blue-500" },
-                  { id: "debts", title: isAr ? "الديون وتقسيم الفواتير" : "Debts & Split Bill", sub: isAr ? `عليا ${fmt(metrics.debtsOwe)}` : `Owe ${fmt(metrics.debtsOwe)}`, icon: Users, color: "bg-rose-500/15 text-rose-500" },
-                  { id: "obligations", title: isAr ? "الأقساط والاشتراكات والتذكيرات" : "Installments & Bills", sub: isAr ? "تذكير قبل الميعاد بيومين" : "2-day reminders", icon: CalendarClock, color: "bg-amber-500/15 text-amber-500" },
-                  { id: "savings", title: isAr ? "المدخرات والذهب وحاسبة الزكاة" : "Savings, Gold & Zakat", sub: fmt(metrics.goalsSaved + metrics.assetsVal), icon: PiggyBank, color: "bg-emerald-500/15 text-emerald-500" },
-                  { id: "tools", title: isAr ? "الجمعيات والتحديات والسفر" : "Gam'eya, Challenges & Trips", sub: isAr ? "أدوات التوفير اليومية" : "Daily tools", icon: Trophy, color: "bg-purple-500/15 text-purple-500" },
-                  { id: "simulator", title: isAr ? "محاكي القرارات وساعات الشغل" : "Decision Simulator", sub: isAr ? "هل أقدر أشتري ده؟" : "Can I afford this?", icon: Sliders, color: "bg-indigo-500/15 text-indigo-500" },
-                  ...(!isPlus ? [{ id: "plus", title: isAr ? "الترقية إلى ميزان بلس (Plus)" : "Upgrade to Plus", sub: isAr ? "بدون إعلانات + ذكاء اصطناعي" : "No Ads + Full AI", icon: Crown, color: "bg-amber-500 text-slate-950" }] : []),
-                  { id: "profile", title: isAr ? "الإعدادات والحساب والأمان" : "Settings & Security", sub: profile?.user_code || "", icon: UserCog, color: "bg-slate-500/15 text-slate-400" },
-                ].map((item: any) => {
-                  const Icon = item.icon;
+                  { id: "profile", title: isAr ? "إعدادات الحساب والأمان" : "Account & Security", sub: profile?.user_code || "", icon: UserCog },
+                  { id: "legal", title: isAr ? "سياسة الخصوصية والشروط" : "Privacy Policy & Terms", sub: isAr ? "حماية بياناتك وحقوقك" : "Your data & rights", icon: FileCheck2 },
+                  { id: "about", title: isAr ? "إصدار التطبيق والتحديثات" : "App Version & Updates", sub: `v${APP_VERSION}`, icon: Info },
+                ].map((row) => {
+                  const Icon = row.icon;
                   return (
-                    <button key={item.id} onClick={() => navigateTo(item.id)} className="w-full p-4 flex items-center justify-between gap-3 active:bg-slate-500/10 transition">
-                      <div className="flex items-center gap-3.5 text-start">
-                        <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.color}`}>
-                          <Icon className="w-5 h-5" />
+                    <button key={row.id} onClick={() => navigateTo(row.id as ViewId)} className="w-full p-4 flex items-center justify-between active:bg-slate-500/10 transition">
+                      <div className="flex items-center gap-3 text-start">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${isDark ? "bg-white/5 text-slate-300" : "bg-slate-100 text-slate-700"}`}>
+                          <Icon className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-sm font-extrabold">{item.title}</p>
-                          <p className={`text-[11px] mt-0.5 ${muted}`}>{item.sub}</p>
+                          <p className="text-xs font-extrabold">{row.title}</p>
+                          <p className={`text-[11px] ${muted}`}>{row.sub}</p>
                         </div>
                       </div>
                       <ForwardIcon className={`w-4 h-4 ${muted}`} />
@@ -1087,6 +1183,36 @@ export default function DashboardPage() {
                 </form>
                 {data.installments.map((i: any) => (<div key={i.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{i.name}</span><strong className="money-val">{fmt(i.monthlyAmount)}</strong></div>))}
               </div>
+              {/* Pro Exclusive: 1-Tap Popular Subscriptions (Adobe, ChatGPT, Google, Netflix...) */}
+              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-amber-500" /> {isAr ? "إضافة سريعة للاشتراكات الشهيرة" : "Quick Pro Subscriptions"}</h3>
+                  {!isPlus && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 font-extrabold">PLUS</span>}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {PRO_SUB_PRESETS.map((pr) => {
+                    const PIcon = pr.icon;
+                    return (
+                      <button
+                        key={pr.name}
+                        onClick={() => {
+                          if (!isPlus) { navigateTo("plus"); showToast(isAr ? "القوالب السريعة للاشتراكات متاحة في باقة Plus" : "Plus feature"); return; }
+                          persistData({ ...data, subscriptions: [...data.subscriptions, { id: `s_${Date.now()}`, name: pr.name, amount: pr.amount, cycle: pr.cycle }] });
+                          showToast(isAr ? `تمت إضافة اشتراك ${pr.name}` : `Added ${pr.name}`);
+                        }}
+                        className={`p-2.5 rounded-2xl border flex items-center gap-2.5 text-start active:scale-95 transition ${isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"}`}
+                      >
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${pr.color}`}><PIcon className="w-4 h-4" /></div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-extrabold truncate">{pr.name}</p>
+                          <p className={`text-[10px] money-val ${muted}`}>{fmt(pr.amount)}/{isAr ? "شهر" : "mo"}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
                 <h3 className="text-xs font-extrabold">{isAr ? "الاشتراكات الدورية" : "Subscriptions"}</h3>
                 <form onSubmit={(e) => { e.preventDefault(); if (!subForm.name || !Number(subForm.amount)) return; persistData({ ...data, subscriptions: [...data.subscriptions, { id: `s_${Date.now()}`, ...subForm, amount: Number(subForm.amount) }] }); setSubForm({ name: "", amount: "", cycle: "monthly" }); }} className="flex gap-2">
@@ -1232,17 +1358,34 @@ export default function DashboardPage() {
               </div>
 
               {settingsSubTab === "account" && (
-                <form onSubmit={async (e) => { e.preventDefault(); await persistData(data, { fullName: accountName, country: accountCountry, age: accountAge ? Number(accountAge) : null, gender: accountGender }); setProfile((p: any) => ({ ...p, full_name: accountName, country: accountCountry })); showToast(isAr ? "تم الحفظ" : "Saved"); }} className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                  <div className="flex justify-between items-center text-xs pb-2 border-b border-slate-500/10">
-                    <span>User ID: <strong className="font-mono text-blue-500">{profile?.user_code}</strong></span>
-                    <button type="button" onClick={() => persistData({ ...data, settings: { ...data.settings, lang: isAr ? "en" : "ar" } })} className="px-3 py-1 rounded-full bg-blue-500/15 text-blue-500 font-bold flex items-center gap-1"><Globe className="w-3.5 h-3.5" /> {isAr ? "English" : "العربية"}</button>
+                <form onSubmit={async (e) => { e.preventDefault(); await persistData(data, { fullName: accountName, country: accountCountry, age: accountAge ? Number(accountAge) : null, gender: accountGender }); setProfile((p: any) => ({ ...p, full_name: accountName, country: accountCountry, age: accountAge ? Number(accountAge) : null, gender: accountGender })); showToast(isAr ? "تم حفظ جميع بياناتك بنجاح" : "Saved!"); }} className={`p-4 rounded-[24px] border space-y-3.5 ${surface}`}>
+                  <div className="flex justify-between items-center text-xs pb-3 border-b border-slate-500/10">
+                    <div className="flex items-center gap-1.5">
+                      <Hash className="w-4 h-4 text-blue-500" />
+                      <span>User ID: <strong className="font-mono text-blue-500">{profile?.user_code}</strong></span>
+                      <button type="button" onClick={() => { navigator.clipboard?.writeText(profile?.user_code || ""); showToast(isAr ? "تم النسخ" : "Copied"); }} className="p-1 text-slate-400"><Copy className="w-3.5 h-3.5" /></button>
+                    </div>
+                    <button type="button" onClick={() => persistData({ ...data, settings: { ...data.settings, lang: isAr ? "en" : "ar" } })} className="px-3 py-1.5 rounded-full bg-blue-500/15 text-blue-500 font-bold flex items-center gap-1"><Globe className="w-3.5 h-3.5" /> {isAr ? "English" : "العربية"}</button>
                   </div>
-                  <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={isAr ? "الاسم الكامل" : "Name"} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${inputCls}`} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <select value={accountCountry} onChange={(e) => setAccountCountry(e.target.value)} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="">{isAr ? "البلد" : "Country"}</option>{ARAB_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-                    <input type="number" value={accountAge} onChange={(e) => setAccountAge(e.target.value)} placeholder={isAr ? "العمر" : "Age"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+
+                  <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الاسم الكامل" : "Full Name"}</label><input value={accountName} onChange={(e) => setAccountName(e.target.value)} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${inputCls}`} /></div>
+                  <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "البريد الإلكتروني" : "Email"}</label><input disabled value={profile?.email || ""} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm opacity-60 ${inputCls}`} /></div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "رقم الهاتف" : "Phone"}</label><input value={data.settings.phone || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, phone: e.target.value } })} placeholder="010xxxxxxxx" className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الوظيفة / التخصص" : "Job / Role"}</label><input value={data.settings.bio || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, bio: e.target.value } })} placeholder={isAr ? "مصمم، مهندس..." : "Designer..."} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
                   </div>
-                  <button type="submit" className="w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "حفظ التغييرات" : "Save"}</button>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "البلد" : "Country"}</label><select value={accountCountry} onChange={(e) => setAccountCountry(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="">--</option>{ARAB_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "العمر" : "Age"}</label><input type="number" value={accountAge} onChange={(e) => setAccountAge(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الجنس" : "Gender"}</label><select value={accountGender} onChange={(e) => setAccountGender(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="">--</option><option value="male">{isAr ? "ذكر" : "Male"}</option><option value="female">{isAr ? "أنثى" : "Female"}</option></select></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "العملة الأساسية" : "Currency"}</label><select value={data.settings.baseCurrency} onChange={(e) => setData({ ...data, settings: { ...data.settings, baseCurrency: e.target.value } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option></select></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الدخل الشهري" : "Monthly Income"}</label><input type="number" value={data.settings.monthlyIncomeTarget || 0} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyIncomeTarget: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الادخار المحجوز شهرياً" : "Reserved Savings"}</label><input type="number" value={data.settings.reservedSavingsMonthly || 0} onChange={(e) => setData({ ...data, settings: { ...data.settings, reservedSavingsMonthly: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "ساعات العمل شهرياً" : "Work Hours"}</label><input type="number" value={data.settings.monthlyWorkHours || 160} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyWorkHours: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                  </div>
+                  <button type="submit" className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-extrabold active:scale-95 transition">{isAr ? "حفظ جميع التغييرات" : "Save All Changes"}</button>
                 </form>
               )}
 
@@ -1281,6 +1424,57 @@ export default function DashboardPage() {
                   <button disabled={deletingAccount} onClick={async () => { if (deleteConfirmText !== "DELETE") return; setDeletingAccount(true); const res = await fetch("/api/account/delete", { method: "POST" }); if (res.ok) await signOut(); setDeletingAccount(false); }} className="w-full py-3 rounded-xl bg-rose-600 text-white text-xs font-extrabold">{isAr ? "مسح الحساب نهائياً" : "Delete Account"}</button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ==================== LEGAL: PRIVACY POLICY & TERMS ==================== */}
+          {view === "legal" && (
+            <div className={`p-5 rounded-[24px] border space-y-4 text-xs leading-relaxed ${surface}`}>
+              <h3 className="text-base font-extrabold">{isAr ? "سياسة الخصوصية والشروط والأحكام" : "Privacy Policy & Terms"}</h3>
+              <div className="space-y-2.5">
+                <p className="font-bold text-blue-500">{isAr ? "1. حماية وخصوصية بياناتك المالية" : "1. Data Privacy"}</p>
+                <p className={muted}>{isAr ? "جميع معاملاتك ومحافظك وبياناتك محفوظة بشكل مشفر ومعزول تماماً تحت حسابك الشخصي. لا يقوم تطبيق ميزان AI بقراءة رسائل البنك أو الوصول لبياناتك البنكية السرية." : "All your financial data is encrypted and isolated under your account. Mizan AI never reads SMS or banking credentials."}</p>
+                <p className="font-bold text-blue-500">{isAr ? "2. الاشتراكات والدفع عبر Google Play" : "2. Google Play Subscriptions"}</p>
+                <p className={muted}>{isAr ? "تتم جميع عمليات الاشتراك في باقة ميزان بلس (شهري / سنوي / مدى الحياة) عبر نظام الدفع الرسمي لـ Google Play مع تفعيل فوري، ويمكنك إدارة أو إلغاء اشتراكك في أي وقت من حسابك في Google Play." : "Subscriptions are processed securely via Google Play Billing with instant activation."}</p>
+                <p className="font-bold text-blue-500">{isAr ? "3. حق حذف الحساب والبيانات" : "3. Right to Delete"}</p>
+                <p className={muted}>{isAr ? "يمكنك تصدير بياناتك أو حذف حسابك نهائياً في أي وقت من قسم الإعدادات ← مسح الحساب." : "You can export or permanently delete your account anytime from Settings."}</p>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                {globalSettings?.privacy_policy_url && (
+                  <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-blue-600 text-white font-bold flex items-center gap-1.5">
+                    <span>{isAr ? "رابط سياسة الخصوصية" : "Privacy URL"}</span><ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+                {globalSettings?.terms_url && (
+                  <a href={globalSettings.terms_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-slate-800 text-white font-bold flex items-center gap-1.5">
+                    <span>{isAr ? "الشروط والأحكام" : "Terms URL"}</span><ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== ABOUT: APP VERSION & UPDATES ==================== */}
+          {view === "about" && (
+            <div className={`p-6 rounded-[24px] border text-center space-y-4 ${surface}`}>
+              <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-blue-600 to-emerald-500 text-white font-extrabold text-2xl mx-auto flex items-center justify-center shadow-lg">M</div>
+              <div>
+                <h3 className="text-lg font-extrabold">{isAr ? "ميزان AI" : "Mizan AI"}</h3>
+                <p className={`text-xs mt-0.5 ${muted}`}>{isAr ? `الإصدار الحالي: v${APP_VERSION}` : `Current Version: v${APP_VERSION}`}</p>
+              </div>
+              <div className={`p-3.5 rounded-2xl text-xs space-y-1 ${isDark ? "bg-white/5" : "bg-slate-50"}`}>
+                <p className="font-bold">{isAr ? "أحدث إصدار متاح:" : "Latest Version:"} <span className="text-emerald-500">v{globalSettings?.min_app_version || APP_VERSION}</span></p>
+                <p className={muted}>{isAr ? "الدعم الفني:" : "Support:"} {globalSettings?.support_contact || "support@mizan-ai.app"}</p>
+              </div>
+              <button
+                onClick={() => {
+                  if (globalSettings?.force_update_url) window.open(globalSettings.force_update_url, "_blank");
+                  else showToast(isAr ? "أنت تستخدم أحدث إصدار من ميزان AI ✓" : "You are on the latest version ✓");
+                }}
+                className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-extrabold active:scale-95 transition"
+              >
+                {isAr ? "التحقق من وجود تحديثات" : "Check for Updates"}
+              </button>
             </div>
           )}
         </main>
@@ -1327,7 +1521,7 @@ export default function DashboardPage() {
                 </div>
                 <input type="number" inputMode="decimal" required value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder={isAr ? "المبلغ (0)" : "Amount"} className={`w-full px-4 py-3.5 rounded-2xl border text-xl font-extrabold text-center ${inputCls}`} />
                 <select value={txForm.category} onChange={(e) => setTxForm({ ...txForm, category: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold ${inputCls}`}>
-                  {(txForm.type === "income" ? INCOME_CATS : EXPENSE_CATS).map((c) => <option key={c.id} value={c.id}>{c.emoji} {isAr ? c.id : c.en}</option>)}
+                  {(txForm.type === "income" ? INCOME_CATS : EXPENSE_CATS).map((c) => <option key={c.id} value={c.id}>{isAr ? c.id : c.en}</option>)}
                 </select>
                 <input value={txForm.notes} onChange={(e) => setTxForm({ ...txForm, notes: e.target.value })} placeholder={isAr ? "ملاحظة سريعة (اختياري)" : "Note"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
                 <button type="submit" className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-sm font-extrabold active:scale-95 transition">{isAr ? "حفظ المعاملة" : "Save"}</button>

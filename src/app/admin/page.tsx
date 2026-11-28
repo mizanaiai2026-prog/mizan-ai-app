@@ -93,6 +93,8 @@ export default function AdminPage() {
     cta_label: "",
     cta_url: "",
     action_tab: "",
+    starts_at: "",
+    ends_at: "",
   });
   const [sendingBc, setSendingBc] = useState(false);
 
@@ -246,7 +248,7 @@ export default function AdminPage() {
       setBcForm({
         title: "", message: "", type: "offer", display_style: "popup",
         target_scope: "all", targetIdentifier: "", promo_code: "",
-        image_url: "", cta_label: "", cta_url: "", action_tab: "",
+        image_url: "", cta_label: "", cta_url: "", action_tab: "", starts_at: "", ends_at: "",
       });
       setNotice("تم إرسال الإشعار / العرض بنجاح وسيظهر للمستهدفين فوراً!");
       await loadData();
@@ -572,6 +574,18 @@ export default function AdminPage() {
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">أو رابط خارجي (اختياري)</label>
                   <input value={bcForm.cta_url} onChange={(e) => setBcForm({ ...bcForm, cta_url: e.target.value })} placeholder="https://..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                </div>
+              </div>
+
+              {/* Schedule Start & End Time for Custom Ads */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">وقت بداية الظهور (اختياري — اتركه فارغاً للظهور فوراً)</label>
+                  <input type="datetime-local" value={bcForm.starts_at} onChange={(e) => setBcForm({ ...bcForm, starts_at: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">وقت انتهاء الظهور (اختياري)</label>
+                  <input type="datetime-local" value={bcForm.ends_at} onChange={(e) => setBcForm({ ...bcForm, ends_at: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                 </div>
               </div>
 

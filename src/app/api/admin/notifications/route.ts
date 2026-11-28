@@ -52,6 +52,8 @@ export async function POST(req: Request) {
     const cta_label = String(body?.cta_label || "").trim();
     const cta_url = String(body?.cta_url || "").trim();
     const action_tab = String(body?.action_tab || "").trim();
+    const starts_at = body?.starts_at ? new Date(body.starts_at).toISOString() : null;
+    const ends_at = body?.ends_at ? new Date(body.ends_at).toISOString() : null;
 
     if (!title && !image_url) {
       return NextResponse.json({ error: "أدخل عنوان الإشعار أو ارفع صورة التصميم." }, { status: 400 });
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
     let target_user_id: string | null = null;
     if (target_scope === "user") {
       if (!targetIdentifier) {
-        return NextResponse.json({ error: "أدخل User ID (مثل MZ-10001) أو البريد الإلكتروني للمستخدم." }, { status: 400 });
+        return NextResponse.json({ error: "أدخل User ID (مثل MZ-10001) أو البريد الإلكتروني." }, { status: 400 });
       }
       const { data: targetUser } = await auth.admin
         .from("profiles")
@@ -69,7 +71,7 @@ export async function POST(req: Request) {
         .maybeSingle();
 
       if (!targetUser) {
-        return NextResponse.json({ error: `لم يتم العثور على مستخدم بهذا المعرف: ${targetIdentifier}` }, { status: 404 });
+        return NextResponse.json({ error: `لم يتم العثور على مستخدم: ${targetIdentifier}` }, { status: 404 });
       }
       target_user_id = targetUser.id;
     }
@@ -86,6 +88,8 @@ export async function POST(req: Request) {
       cta_label,
       cta_url,
       action_tab,
+      starts_at,
+      ends_at,
       is_active: true,
     });
 
@@ -102,11 +106,7 @@ export async function PATCH(req: Request) {
     if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
     const { id, is_active } = await req.json();
-    const { error } = await auth.admin
-      .from("user_notifications")
-      .update({ is_active: Boolean(is_active) })
-      .eq("id", id);
-
+    const { error } = await auth.admin.from("user_notifications").update({ is_active: Boolean(is_active) }).eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   } catch (err: any) {
@@ -121,7 +121,6 @@ export async function DELETE(req: Request) {
 
     const { id } = await req.json();
     const { error } = await auth.admin.from("user_notifications").delete().eq("id", id);
-
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   } catch (err: any) {

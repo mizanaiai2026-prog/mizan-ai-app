@@ -5,7 +5,7 @@
 @layer base {
   html,
   body {
-    font-family: var(--font-cairo), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-ibm-arabic), system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     -webkit-overflow-scrolling: touch;
@@ -17,7 +17,6 @@
     overflow-x: clip;
   }
 
-  /* منع تحديد النصوص بالخطأ عند اللمس مثل المواقع */
   button,
   a,
   nav,
@@ -36,11 +35,19 @@
   select {
     -webkit-user-select: text;
     user-select: text;
-    font-size: 16px; /* يمنع تكبير الشاشة تلقائياً على الموبايل عند الكتابة */
+    font-size: 16px;
   }
 }
 
-/* إخفاء شريط التمرير في القوائم الأفقية */
+.money-val {
+  font-variant-numeric: tabular-nums;
+  transition: filter 0.2s ease;
+}
+
+body.privacy-blur .money-val {
+  filter: blur(9px);
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -49,16 +56,6 @@
   scrollbar-width: none;
 }
 
-/* وضع الخصوصية */
-body.privacy-blur .money-val {
-  filter: blur(9px);
-  transition: filter 0.2s ease;
-}
-.money-val {
-  transition: filter 0.2s ease;
-}
-
-/* حواف الأمان للشاشات الحديثة */
 .safe-top {
   padding-top: max(env(safe-area-inset-top, 12px), 12px);
 }
@@ -66,11 +63,10 @@ body.privacy-blur .money-val {
   padding-bottom: max(env(safe-area-inset-bottom, 12px), 12px);
 }
 
-/* حركة انسيابية للنوافذ السفلية (Bottom Sheets) */
 @keyframes slideUpSheet {
   from {
     transform: translateY(100%);
-    opacity: 0.6;
+    opacity: 0.7;
   }
   to {
     transform: translateY(0);
@@ -78,13 +74,13 @@ body.privacy-blur .money-val {
   }
 }
 .animate-sheet {
-  animation: slideUpSheet 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpSheet 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeInFast {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -92,5 +88,5 @@ body.privacy-blur .money-val {
   }
 }
 .animate-view {
-  animation: fadeInFast 0.18s ease-out forwards;
+  animation: fadeInFast 0.16s ease-out forwards;
 }

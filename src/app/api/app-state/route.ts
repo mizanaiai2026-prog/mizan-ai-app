@@ -101,8 +101,11 @@ export async function GET() {
 
     const effectivePlan = normalizePlan(profile.plan, profile.plan_expires_at, profile.plan_billing_cycle);
 
-    // فلترة الإشعارات والعروض والإعلانات الموجهة لهذا المستخدم فقط
+    // فلترة الإشعارات والعروض والإعلانات الموجهة لهذا المستخدم + التحقق من وقت البداية والنهاية المحدد من الإدارة
+    const nowMs = Date.now();
     const notifications = (allNotifs || []).filter((n: any) => {
+      if (n.starts_at && new Date(n.starts_at).getTime() > nowMs) return false;
+      if (n.ends_at && new Date(n.ends_at).getTime() < nowMs) return false;
       if (n.target_scope === "all") return true;
       if (n.target_scope === "free" && effectivePlan === "free") return true;
       if (n.target_scope === "plus" && effectivePlan === "plus") return true;
