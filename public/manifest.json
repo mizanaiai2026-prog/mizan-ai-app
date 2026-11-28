@@ -1,0 +1,10 @@
+{
+  "name": "ميزان AI - الإدارة المالية الذكية",
+  "short_name": "ميزان AI",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "dir": "rtl",
+  "lang": "ar"
+}
