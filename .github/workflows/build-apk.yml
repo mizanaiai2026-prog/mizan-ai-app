@@ -1,4 +1,4 @@
-﻿name: Build Android APK
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -25,8 +25,10 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies & Native Android Plugins
+        run: |
+          npm install
+          npm install @capacitor/local-notifications capacitor-native-biometric
 
       - name: Prepare Android project
         run: |
@@ -35,19 +37,29 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Add Google AdMob Test App ID to AndroidManifest
+      - name: Add AdMob ID & Notification/Biometric Permissions to AndroidManifest
         run: |
           node -e '
             const fs = require("fs");
             const p = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.USE_BIOMETRIC",
+              "android.permission.USE_FINGERPRINT"
+            ];
+            for (const perm of perms) {
+              if (!xml.includes(perm)) {
+                xml = xml.replace("<application", `    <uses-permission android:name="${perm}" />\n    <application`);
+              }
+            }
             if (!xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
               xml = xml.replace(
                 "</application>",
                 "        <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-3940256099942544~3347511713\" />\n    </application>"
               );
-              fs.writeFileSync(p, xml);
             }
+            fs.writeFileSync(p, xml);
           '
 
       - name: Build Debug APK

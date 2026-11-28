@@ -54,6 +54,7 @@ export async function POST(req: Request) {
     const action_tab = String(body?.action_tab || "").trim();
     const starts_at = body?.starts_at ? new Date(body.starts_at).toISOString() : null;
     const ends_at = body?.ends_at ? new Date(body.ends_at).toISOString() : null;
+    const push_to_device = body?.push_to_device !== false;
 
     if (!title && !image_url) {
       return NextResponse.json({ error: "أدخل عنوان الإشعار أو ارفع صورة التصميم." }, { status: 400 });
@@ -90,6 +91,7 @@ export async function POST(req: Request) {
       action_tab,
       starts_at,
       ends_at,
+      push_to_device,
       is_active: true,
     });
 

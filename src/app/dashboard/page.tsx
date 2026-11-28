@@ -90,7 +90,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
 import { initAdsForUser, maybeShowInterstitialAd } from "@/lib/admob";
-import { requestAndScheduleReminders, syncHomeWidgetData } from "@/lib/native-features";
+import { requestAndScheduleReminders, syncHomeWidgetData, fireDeviceNotification } from "@/lib/native-features";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { MotionIntro } from "@/components/MotionIntro";
 import { registerDeviceBiometric, verifyDeviceBiometric, hasRegisteredBiometric } from "@/lib/biometric";
@@ -318,6 +318,11 @@ export default function DashboardPage() {
   const isAr = lang === "ar";
   const isPlus = normalizePlan(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle) === "plus";
   const cur = data?.settings?.baseCurrency || "EGP";
+  const isFeatureOn = (key: string) => {
+    const flags = globalSettings?.feature_flags;
+    if (!flags || typeof flags !== "object") return true;
+    return flags[key] !== false;
+  };
 
   const showToast = (msg: string, prevDataForUndo?: any) => {
     setToast(msg);
@@ -407,7 +412,20 @@ export default function DashboardPage() {
       if (res.status === 401) { router.replace("/login"); return; }
       const json = await res.json();
       if (json?.globalSettings) setGlobalSettings(json.globalSettings);
-      if (Array.isArray(json?.notifications)) setAdminNotifications(json.notifications);
+      if (Array.isArray(json?.notifications)) {
+        setAdminNotifications(json.notifications);
+        try {
+          const pushedIds: string[] = JSON.parse(localStorage.getItem("mizan_pushed_notif_ids") || "[]");
+          const newPushNotifs = json.notifications.filter((n: any) => n.push_to_device !== false && !pushedIds.includes(n.id));
+          if (newPushNotifs.length > 0) {
+            for (const n of newPushNotifs.slice(0, 2)) {
+              fireDeviceNotification(n.title, n.message);
+              pushedIds.push(n.id);
+            }
+            localStorage.setItem("mizan_pushed_notif_ids", JSON.stringify(pushedIds.slice(-50)));
+          }
+        } catch {}
+      }
       if (json?.profile) {
         setProfile(json.profile);
         setAccountName(json.profile.full_name || "");
@@ -1569,7 +1587,15 @@ export default function DashboardPage() {
                   { id: "savings", title: isAr ? "الأصول والزكاة" : "Gold & Zakat", sub: fmt(metrics.goalsSaved + metrics.assetsVal), icon: PiggyBank, tint: "from-emerald-500/15 to-emerald-500/5 text-emerald-500 border-emerald-500/20" },
                   { id: "tools", title: isAr ? "الجمعيات والسفر" : "Gam'eya & Trips", sub: isAr ? "تحديات التوفير" : "Challenges", icon: Trophy, tint: "from-purple-500/15 to-purple-500/5 text-purple-500 border-purple-500/20" },
                   { id: "simulator", title: isAr ? "محاكي القرارات" : "Simulator", sub: isAr ? "ساعات الشغل" : "Work-Hours", icon: Sliders, tint: "from-indigo-500/15 to-indigo-500/5 text-indigo-500 border-indigo-500/20" },
-                ].map((card) => {
+                ].filter((c) => {
+                  if (c.id === "wallets") return isFeatureOn("wallets");
+                  if (c.id === "debts") return isFeatureOn("debts_split");
+                  if (c.id === "obligations") return isFeatureOn("obligations");
+                  if (c.id === "savings") return isFeatureOn("savings_zakat");
+                  if (c.id === "tools") return isFeatureOn("tools_gameya");
+                  if (c.id === "simulator") return isFeatureOn("simulator");
+                  return true;
+                }).map((card) => {
                   const Icon = card.icon;
                   return (
                     <button key={card.id} onClick={() => navigateTo(card.id as ViewId)} className={`p-4 rounded-[24px] border bg-gradient-to-br text-start space-y-3 active:scale-[0.97] transition ${card.tint} ${isDark ? "bg-[#131A29]" : "bg-white"}`}>
@@ -2045,8 +2071,8 @@ export default function DashboardPage() {
                 >
                   <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "لديك كود خصم أو تفعيل؟" : "Have a Promo Code?"}</p>
                   <div className="flex gap-2">
-                    <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                    <button disabled={promoBusy} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                    <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
+                    <button disabled={promoBusy} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                   </div>
                   {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
                 </form>
@@ -2069,8 +2095,8 @@ export default function DashboardPage() {
                   >
                     <p className="text-xs font-extrabold flex items-center gap-1.5"><Gift className="w-4 h-4 text-blue-500" /> {isAr ? "كود دعوة من صديق (أيام Plus مجانية)" : "Friend Referral Code"}</p>
                     <div className="flex gap-2">
-                      <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                      <button disabled={refBusy} className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                      <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
+                      <button disabled={refBusy} className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                     </div>
                     {refMsg && <p className="text-xs font-bold text-emerald-500">{refMsg}</p>}
                   </form>
@@ -2222,8 +2248,8 @@ export default function DashboardPage() {
                         >
                           <label className={`block text-[11px] font-bold ${muted}`}>{isAr ? "لديك كود دعوة من صديق؟ أدخله هنا:" : "Enter a friend's referral code:"}</label>
                           <div className="flex gap-2">
-                            <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                            <button disabled={refBusy} className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                            <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 min-w-0 w-full px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
+                            <button disabled={refBusy} className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                           </div>
                           {refMsg && <p className="text-xs font-bold text-emerald-500">{refMsg}</p>}
                         </form>
@@ -2260,8 +2286,8 @@ export default function DashboardPage() {
                   >
                     <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "كود خصم أو تفعيل من الإدارة" : "Admin Promo Code"}</p>
                     <div className="flex gap-2">
-                      <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                      <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                      <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
+                      <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                     </div>
                     {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
                   </form>

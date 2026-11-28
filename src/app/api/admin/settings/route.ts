@@ -40,6 +40,7 @@ export async function POST(req: Request) {
       support_contact: String(body?.support_contact || "support@mizan-ai.app"),
       support_whatsapp: String(body?.support_whatsapp || "").trim(),
       min_app_version: String(body?.min_app_version || "1.0.0"),
+      feature_flags: body?.feature_flags && typeof body.feature_flags === "object" ? body.feature_flags : undefined,
       config_version: Date.now(),
       updated_at: new Date().toISOString(),
     };

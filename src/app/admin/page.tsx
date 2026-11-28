@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { normalizePlan } from "@/lib/plan-limits";
 
-type AdminSection = "overview" | "analytics" | "users" | "payments" | "promos" | "broadcast" | "settings";
+type AdminSection = "overview" | "features" | "analytics" | "users" | "payments" | "promos" | "broadcast" | "settings";
 
 export default function AdminPage() {
   const [section, setSection] = useState<AdminSection>("overview");
@@ -61,6 +61,21 @@ export default function AdminPage() {
     privacy_policy_url: "",
     terms_url: "",
     min_app_version: "1.0.0",
+    feature_flags: {
+      ai_advisor: true,
+      receipt_ocr: true,
+      voice_entry: true,
+      wallets: true,
+      debts_split: true,
+      obligations: true,
+      savings_zakat: true,
+      tools_gameya: true,
+      simulator: true,
+      monthly_wrapped: true,
+      pdf_export: true,
+      custom_avatar: true,
+      quick_presets: true,
+    },
   });
 
   const [loading, setLoading] = useState(true);
@@ -96,6 +111,7 @@ export default function AdminPage() {
     action_tab: "",
     starts_at: "",
     ends_at: "",
+    push_to_device: true,
   });
   const [sendingBc, setSendingBc] = useState(false);
 
@@ -234,6 +250,7 @@ export default function AdminPage() {
 
   const navItems: { id: AdminSection; label: string; icon: any; badge?: number }[] = [
     { id: "overview", label: "نظرة عامة", icon: LayoutDashboard },
+    { id: "features", label: "تشغيل وإيقاف الميزات", icon: Layers },
     { id: "users", label: "المستخدمون والاشتراكات", icon: Users, badge: users.length },
     { id: "payments", label: "طلبات التفعيل", icon: CreditCard, badge: pendingPayments.length },
     { id: "broadcast", label: "الإشعارات والعروض", icon: Megaphone, badge: notifications.length },
@@ -363,6 +380,95 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Visual Admin Charts Row (Plan Distribution Donut + Recent Signups Bar Chart) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Plan Distribution Donut Chart */}
+              {(() => {
+                const freeCnt = Math.max(0, users.length - plusUsers.length);
+                const monthlyCnt = plusUsers.filter((u) => u.plan_billing_cycle === "monthly").length;
+                const yearlyCnt = plusUsers.filter((u) => u.plan_billing_cycle === "yearly").length;
+                const lifeCnt = plusUsers.filter((u) => u.plan_billing_cycle === "lifetime" || !u.plan_billing_cycle).length;
+                const segs = [
+                  { label: "Free مجاني", count: freeCnt, color: "#94A3B8" },
+                  { label: "Plus شهري", count: monthlyCnt, color: "#2563EB" },
+                  { label: "Plus سنوي", count: yearlyCnt, color: "#10B981" },
+                  { label: "Plus مدى الحياة", count: lifeCnt, color: "#E5C07B" },
+                ];
+                const tot = Math.max(1, users.length);
+                const r = 38;
+                const circ = 2 * Math.PI * r;
+                let acc = 0;
+                return (
+                  <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
+                    <h3 className="text-sm font-display font-extrabold">توزيع الباقات والاشتراكات</h3>
+                    <div className="flex items-center gap-6">
+                      <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                        <svg width="112" height="112" viewBox="0 0 100 100" className="-rotate-90">
+                          <circle cx="50" cy="50" r={r} fill="none" stroke="#F1F5F9" strokeWidth="12" />
+                          {segs.map((s) => {
+                            const frac = s.count / tot;
+                            const dash = frac * circ;
+                            const off = -acc * circ;
+                            acc += frac;
+                            return (
+                              <circle key={s.label} cx="50" cy="50" r={r} fill="none" stroke={s.color} strokeWidth="12" strokeDasharray={`${dash} ${circ}`} strokeDashoffset={off} />
+                            );
+                          })}
+                        </svg>
+                        <div className="absolute text-center">
+                          <div className="text-base font-display font-extrabold">{conversionRate}%</div>
+                          <div className="text-[9px] text-slate-400">Plus</div>
+                        </div>
+                      </div>
+                      <div className="flex-1 space-y-2 text-xs">
+                        {segs.map((s) => (
+                          <div key={s.label} className="flex items-center justify-between">
+                            <span className="flex items-center gap-2 font-bold text-slate-700">
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+                              {s.label}
+                            </span>
+                            <span className="font-extrabold money-val">{s.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Last 7 Days User Growth Bar Chart */}
+              {(() => {
+                const days = Array.from({ length: 7 }).map((_, idx) => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (6 - idx));
+                  const key = d.toISOString().slice(0, 10);
+                  const cnt = users.filter((u) => (u.created_at || "").slice(0, 10) === key).length;
+                  return { label: d.toLocaleDateString("ar-EG", { weekday: "short" }), count: cnt };
+                });
+                const maxD = Math.max(1, ...days.map((d) => d.count));
+                return (
+                  <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-display font-extrabold">نمو التسجيلات (آخر 7 أيام)</h3>
+                      <TrendingUp className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <div className="h-32 flex items-end justify-between gap-2 pt-4">
+                      {days.map((d, i) => {
+                        const hPct = Math.max(12, Math.round((d.count / maxD) * 100));
+                        return (
+                          <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                            <span className="text-[10px] font-extrabold text-slate-600">{d.count}</span>
+                            <div className="w-full max-w-[32px] rounded-t-xl bg-gradient-to-t from-[#14191F] to-emerald-500 transition-all" style={{ height: `${hPct}%` }} />
+                            <span className="text-[10px] text-slate-400 font-bold">{d.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
             {/* Quick Emergency Controls */}
             <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -383,6 +489,75 @@ export default function AdminPage() {
                   {settings.maintenance_mode ? "إنهاء وضع الصيانة" : "وضع الصيانة"}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* FEATURE FLAGS CONTROL CENTER */}
+        {section === "features" && (
+          <div className="space-y-5 max-w-4xl">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-display font-extrabold">التحكم الفوري في تشغيل وإيقاف ميزات التطبيق</h2>
+                <p className="text-xs text-slate-500 mt-0.5">أي ميزة تقفلها هنا تختفي أو تتوقف فوراً على هواتف جميع العملاء خلال ثوانٍ</p>
+              </div>
+              <button
+                disabled={savingSettings}
+                onClick={() => saveSettingsPayload(settings, "تم حفظ حالة الميزات وتطبيقها فوراً على التطبيق ✓")}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm"
+              >
+                {savingSettings ? "..." : "حفظ وتطبيق على الجميع"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                { key: "ai_advisor", title: "المستشار الذكي (AI Advisor)", desc: "محادثة الذكاء الاصطناعي وتحليل البيانات" },
+                { key: "receipt_ocr", title: "مسح الفواتير بالكاميرا (OCR)", desc: "تصوير الفواتير واستخراجها تلقائياً" },
+                { key: "voice_entry", title: "الإدخال الصوتي المتعدد", desc: "تسجيل عدة مصاريف بالصوت في جملة واحدة" },
+                { key: "wallets", title: "المحافظ والبنوك والتحويل", desc: "إضافة البنوك والمحافظ الإلكترونية والتحويل" },
+                { key: "debts_split", title: "الديون وتقسيم الفواتير (Split Bill)", desc: "تتبع الديون وتقسيم خروجات الأصدقاء" },
+                { key: "obligations", title: "الأقساط والاشتراكات الشهيرة", desc: "الأقساط وقوالب Adobe و ChatGPT و Netflix" },
+                { key: "savings_zakat", title: "المدخرات والأصول وحاسبة الزكاة", desc: "أهداف الادخار والذهب وحساب الزكاة" },
+                { key: "tools_gameya", title: "الجمعيات والتحديات والسفر", desc: "متتبع الجمعيات وتحديات التوفير وميزانية السفر" },
+                { key: "simulator", title: "محاكي القرارات وساعات الشغل", desc: "اختبار قرارات الشراء قبل الدفع" },
+                { key: "monthly_wrapped", title: "ملخص الشهر التفاعلي (Wrapped)", desc: "بطاقة الملخص الشهري للصحة المالية" },
+                { key: "pdf_export", title: "تصدير تقارير PDF الاحترافية", desc: "كشف الحساب البنكي المطبوع" },
+                { key: "custom_avatar", title: "الصورة الشخصية لحسابات Plus", desc: "رفع صورة شخصية للعميل" },
+                { key: "quick_presets", title: "أزرار التسجيل السريع بضغطة", desc: "قهوة، مواصلات، غدا في الشاشة الرئيسية" },
+              ].map((feat) => {
+                const flags = settings.feature_flags || {};
+                const enabled = flags[feat.key] !== false;
+                return (
+                  <label
+                    key={feat.key}
+                    className={`p-4 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition ${
+                      enabled ? "bg-white border-slate-200/80 shadow-xs" : "bg-rose-50/60 border-rose-200"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-extrabold text-[#14191F]">{feat.title}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">{feat.desc}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${enabled ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                        {enabled ? "مفعّلة" : "موقوفة"}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={() =>
+                          setSettings({
+                            ...settings,
+                            feature_flags: { ...flags, [feat.key]: !enabled },
+                          })
+                        }
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                    </div>
+                  </label>
+                );
+              })}
             </div>
           </div>
         )}
@@ -497,6 +672,13 @@ export default function AdminPage() {
                 <input value={bcForm.image_url.startsWith("data:") ? "تم رفع صورة ✓" : bcForm.image_url} onChange={(e) => setBcForm({ ...bcForm, image_url: e.target.value })} placeholder="رابط صورة التصميم أو اضغط رفع..." className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                 <label className="px-4 py-2.5 rounded-xl bg-[#14191F] text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"><ImageIcon className="w-4 h-4" /><span>رفع صورة</span><input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} /></label>
               </div>
+              <label className="flex items-center justify-between p-3.5 rounded-2xl bg-blue-50 border border-blue-200 cursor-pointer">
+                <div>
+                  <p className="text-xs font-extrabold text-blue-900">إرسال كإشعار فوري على شاشة الهاتف (OS Push Notification)</p>
+                  <p className="text-[11px] text-blue-700">يصل لشريط إشعارات الهاتف من الخارج فوراً بالإضافة لظهوره داخل التطبيق</p>
+                </div>
+                <input type="checkbox" checked={bcForm.push_to_device !== false} onChange={(e) => setBcForm({ ...bcForm, push_to_device: e.target.checked })} className="w-4 h-4 accent-blue-600" />
+              </label>
               <button disabled={sendingBc} className="px-6 py-3 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-2"><Send className="w-4 h-4" /><span>{sendingBc ? "..." : "نشر وإرسال الآن"}</span></button>
             </form>
             <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs divide-y divide-slate-100">
