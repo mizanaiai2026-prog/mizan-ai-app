@@ -1,4 +1,4 @@
-// محرك ذكي لتشغيل Gemini مع تبديل تلقائي فوري عند الضغط (High Demand / 503 / 429)
+// محرك ذكي لتشغيل Gemini (نصوص + صور فواتير OCR) مع تبديل تلقائي فوري عند الضغط
 
 const MODEL_CANDIDATES = [
   "gemini-2.5-flash",
@@ -11,17 +11,28 @@ export async function callGeminiWithFallback(options: {
   apiKey: string;
   prompt: string;
   jsonMode?: boolean;
+  inlineImage?: { mimeType: string; data: string } | null;
 }): Promise<{ text: string; modelUsed: string }> {
-  const { apiKey, prompt, jsonMode = false } = options;
+  const { apiKey, prompt, jsonMode = false, inlineImage = null } = options;
   let lastError = "الخدمة مشغولة حالياً، يرجى المحاولة مرة أخرى بعد لحظات.";
+
+  const parts: any[] = [{ text: prompt }];
+  if (inlineImage?.data && inlineImage?.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: inlineImage.mimeType,
+        data: inlineImage.data,
+      },
+    });
+  }
 
   for (const model of MODEL_CANDIDATES) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 11000);
+    const timeout = setTimeout(() => controller.abort(), 14000);
 
     try {
       const body: any = {
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts }],
       };
       if (jsonMode) {
         body.generationConfig = { responseMimeType: "application/json" };
@@ -54,12 +65,10 @@ export async function callGeminiWithFallback(options: {
       const errMsg = data?.error?.message || `HTTP ${res.status}`;
       lastError = errMsg;
 
-      // لو الخطأ ضغط مؤقت أو الموديل غير متاح، جرّب الموديل التالي فوراً
       if (res.status === 404 || res.status === 429 || res.status === 503 || res.status === 500) {
         continue;
       }
 
-      // لو خطأ مفتاح API غلط (400 / 403) توقف وأظهر الخطأ
       throw new Error(errMsg);
     } catch (err: any) {
       clearTimeout(timeout);

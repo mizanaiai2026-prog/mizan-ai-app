@@ -21,7 +21,7 @@ export async function GET() {
       admin
         .from("profiles")
         .select(
-          "id, user_code, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
+          "id, user_code, referral_code, referred_by, referrals_count, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -40,6 +40,7 @@ export async function GET() {
         .insert({
           id: user.id,
           user_code: generatedCode,
+          referral_code: generatedCode,
           email: user.email || "",
           full_name: user.user_metadata?.full_name || "مستخدم ميزان",
           role: "user",
@@ -62,6 +63,10 @@ export async function GET() {
       const code = `MZ-${Math.floor(10000 + Math.random() * 89999)}`;
       profile.user_code = code;
       updates.user_code = code;
+    }
+    if (!profile.referral_code) {
+      profile.referral_code = profile.user_code;
+      updates.referral_code = profile.user_code;
     }
 
     if (isPlanExpired(profile.plan, profile.plan_expires_at, profile.plan_billing_cycle)) {
@@ -104,6 +109,9 @@ export async function GET() {
       profile: {
         id: profile.id,
         user_code: profile.user_code,
+        referral_code: profile.referral_code,
+        referred_by: profile.referred_by || null,
+        referrals_count: Number(profile.referrals_count) || 0,
         email: profile.email || user.email || "",
         full_name: profile.full_name || "مستخدم ميزان",
         country: profile.country || "",

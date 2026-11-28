@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     const check = canUseAi(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle);
     if (!check.allowed) {
       return NextResponse.json(
-        { error: check.reason || "الإدخال السريع متاح لمشتركي ميزان بلس (Plus) فقط." },
+        { error: check.reason || "الإدخال السريع ومسح الفواتير متاحان لمشتركي ميزان بلس (Plus) فقط." },
         { status: 403 }
       );
     }
@@ -51,27 +51,47 @@ export async function POST(req: Request) {
     const usedCount = Number(profile?.ai_requests_used) || 0;
     const body = await req.json().catch(() => ({}));
     const text = String(body?.text || "").trim();
+    const imageBase64 = body?.imageBase64 ? String(body.imageBase64) : null;
+    const imageMimeType = body?.imageMimeType ? String(body.imageMimeType) : null;
 
-    if (!text) {
-      return NextResponse.json({ error: "اكتب المعاملة المالية أولاً." }, { status: 400 });
+    if (!text && !imageBase64) {
+      return NextResponse.json({ error: "اكتب المعاملة المالية أو ارفع صورة فاتورة أولاً." }, { status: 400 });
     }
 
-    const prompt = `حلل الجملة المالية التالية وأرجع JSON فقط بدون أي نص إضافي بالشكل التالي:
-{"type":"expense" | "income","amount":number,"category":string,"note":string}
-الجملة: ${text}`;
+    const prompt = `حلل النص المالي أو صورة الفاتورة التالية واستخرج كل المعاملات الموجودة (حتى لو كانت جملة واحدة تحتوي على عدة معاملات مختلفة مثل: دفعت 200 بنزين و 450 سوبر ماركت و 80 قهوة).
+أرجع JSON فقط بدون أي نص إضافي بالشكل التالي:
+{"items":[{"type":"expense" | "income","amount":number,"category":"أكل وشرب" | "مواصلات" | "فواتير وإنترنت" | "سكن وإيجار" | "تعليم وتطوير" | "صحة وعلاج" | "تسوق وملابس" | "ترفيه وقهوة" | "أقساط وديون" | "مرتب شهري" | "عمل حر ومشاريع" | "أخرى","note":string}]}
+النص: ${text || "استخرج الإجمالي أو البنود من صورة الفاتورة المرفقة"}`;
 
     const { text: rawText } = await callGeminiWithFallback({
       apiKey,
       prompt,
       jsonMode: true,
+      inlineImage: imageBase64 && imageMimeType ? { data: imageBase64, mimeType: imageMimeType } : null,
     });
 
-    let parsed: any = {};
+    let items: any[] = [];
     try {
-      parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(rawText);
+      if (Array.isArray(parsed?.items)) {
+        items = parsed.items;
+      } else if (Array.isArray(parsed)) {
+        items = parsed;
+      } else if (parsed?.amount) {
+        items = [parsed];
+      }
     } catch {
-      parsed = { type: "expense", amount: 0, category: "أخرى", note: text };
+      items = [];
     }
+
+    const cleanItems = items
+      .filter((it) => Number(it?.amount) > 0)
+      .map((it) => ({
+        type: it.type === "income" ? "income" : "expense",
+        amount: Number(it.amount),
+        category: String(it.category || "أخرى"),
+        note: String(it.note || text || "فاتورة"),
+      }));
 
     await admin
       .from("profiles")
@@ -79,11 +99,12 @@ export async function POST(req: Request) {
       .eq("id", user.id);
 
     return NextResponse.json({
-      parsed,
+      items: cleanItems,
+      parsed: cleanItems[0] || null,
       aiRequestsUsed: usedCount + 1,
       plan: normalizePlan(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle),
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "تعذر تحليل النص حالياً." }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "تعذر تحليل النص أو الفاتورة حالياً." }, { status: 500 });
   }
 }
