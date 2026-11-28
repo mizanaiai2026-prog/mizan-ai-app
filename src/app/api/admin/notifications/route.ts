@@ -1,0 +1,122 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
+
+async function verifyAdmin() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "يرجى تسجيل الدخول أولاً.", status: 401 };
+
+  const admin = createAdminClient();
+  const { data: me } = await admin.from("profiles").select("role").eq("id", user.id).single();
+  if (me?.role !== "admin") return { error: "صلاحية الأدمن مطلوبة.", status: 403 };
+  return { admin };
+}
+
+export async function GET() {
+  try {
+    const auth = await verifyAdmin();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+    const { data, error } = await auth.admin
+      .from("user_notifications")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ notifications: data || [] });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const auth = await verifyAdmin();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+    const body = await req.json().catch(() => ({}));
+    const title = String(body?.title || "").trim();
+    const message = String(body?.message || "").trim();
+    const type = ["notification", "offer", "ad"].includes(body?.type) ? body.type : "notification";
+    const target_scope = ["all", "free", "plus", "user"].includes(body?.target_scope) ? body.target_scope : "all";
+    const targetIdentifier = String(body?.targetIdentifier || "").trim();
+    const promo_code = String(body?.promo_code || "").trim().toUpperCase();
+    const action_tab = String(body?.action_tab || "").trim();
+
+    if (!title || !message) {
+      return NextResponse.json({ error: "أدخل عنوان ونص الإشعار أو العرض." }, { status: 400 });
+    }
+
+    let target_user_id: string | null = null;
+    if (target_scope === "user") {
+      if (!targetIdentifier) {
+        return NextResponse.json({ error: "أدخل User ID (مثل MZ-10001) أو البريد الإلكتروني للمستخدم." }, { status: 400 });
+      }
+      const { data: targetUser } = await auth.admin
+        .from("profiles")
+        .select("id")
+        .or(`user_code.ilike.${targetIdentifier},email.ilike.${targetIdentifier}`)
+        .maybeSingle();
+
+      if (!targetUser) {
+        return NextResponse.json({ error: `لم يتم العثور على مستخدم بهذا المعرف: ${targetIdentifier}` }, { status: 404 });
+      }
+      target_user_id = targetUser.id;
+    }
+
+    const { error } = await auth.admin.from("user_notifications").insert({
+      title,
+      message,
+      type,
+      target_scope,
+      target_user_id,
+      promo_code,
+      action_tab,
+      is_active: true,
+    });
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const auth = await verifyAdmin();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+    const { id, is_active } = await req.json();
+    const { error } = await auth.admin
+      .from("user_notifications")
+      .update({ is_active: Boolean(is_active) })
+      .eq("id", id);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const auth = await verifyAdmin();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+    const { id } = await req.json();
+    const { error } = await auth.admin.from("user_notifications").delete().eq("id", id);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });
+  }
+}

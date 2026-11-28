@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isPlanExpired, isAccountBlocked } from "@/lib/plan-limits";
+import { isPlanExpired, isAccountBlocked, normalizePlan } from "@/lib/plan-limits";
 
 export const dynamic = "force-dynamic";
 
@@ -17,16 +17,23 @@ export async function GET() {
     }
 
     const admin = createAdminClient();
-    const [{ data: existingProfile, error: profErr }, { data: settingsRow }] = await Promise.all([
-      admin
-        .from("profiles")
-        .select(
-          "id, user_code, referral_code, referred_by, referrals_count, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
-        )
-        .eq("id", user.id)
-        .maybeSingle(),
-      admin.from("app_settings").select("*").eq("id", "global").maybeSingle(),
-    ]);
+    const [{ data: existingProfile, error: profErr }, { data: settingsRow }, { data: allNotifs }] =
+      await Promise.all([
+        admin
+          .from("profiles")
+          .select(
+            "id, user_code, referral_code, referred_by, referrals_count, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
+          )
+          .eq("id", user.id)
+          .maybeSingle(),
+        admin.from("app_settings").select("*").eq("id", "global").maybeSingle(),
+        admin
+          .from("user_notifications")
+          .select("*")
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .limit(30),
+      ]);
 
     if (profErr) {
       return NextResponse.json({ error: profErr.message }, { status: 500 });
@@ -92,6 +99,17 @@ export async function GET() {
       await admin.from("profiles").update(updates).eq("id", user.id);
     }
 
+    const effectivePlan = normalizePlan(profile.plan, profile.plan_expires_at, profile.plan_billing_cycle);
+
+    // فلترة الإشعارات والعروض والإعلانات الموجهة لهذا المستخدم فقط
+    const notifications = (allNotifs || []).filter((n: any) => {
+      if (n.target_scope === "all") return true;
+      if (n.target_scope === "free" && effectivePlan === "free") return true;
+      if (n.target_scope === "plus" && effectivePlan === "plus") return true;
+      if (n.target_scope === "user" && n.target_user_id === user.id) return true;
+      return false;
+    });
+
     const globalSettings = settingsRow || {
       plus_monthly_price: 99,
       plus_yearly_price: 999,
@@ -101,6 +119,9 @@ export async function GET() {
       announcement_text: "",
       ads_enabled_global: true,
       ai_enabled_global: true,
+      referrals_enabled: true,
+      live_rates_enabled: true,
+      allow_new_signups: true,
       support_contact: "support@mizan-ai.app",
       min_app_version: "1.0.0",
     };
@@ -128,6 +149,7 @@ export async function GET() {
       },
       appData: profile.app_data || {},
       globalSettings,
+      notifications,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });

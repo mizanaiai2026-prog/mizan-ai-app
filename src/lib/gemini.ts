@@ -1,10 +1,8 @@
-// محرك ذكي لتشغيل Gemini (نصوص + صور فواتير OCR) مع تبديل تلقائي فوري عند الضغط
+// محرك سريع لتشغيل Gemini 3.5 Flash Lite و Gemini 3.8 Flash (نصوص + صور فواتير OCR)
 
 const MODEL_CANDIDATES = [
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
-  "gemini-2.0-flash-lite",
 ];
 
 export async function callGeminiWithFallback(options: {
@@ -73,7 +71,7 @@ export async function callGeminiWithFallback(options: {
     } catch (err: any) {
       clearTimeout(timeout);
       if (err?.name === "AbortError") {
-        lastError = "انتهت مهلة الاستجابة، جاري تجربة نموذج أسرع...";
+        lastError = "انتهت مهلة الاستجابة، جاري تجربة نموذج بديل...";
         continue;
       }
       lastError = err?.message || lastError;
