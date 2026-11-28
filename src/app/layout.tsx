@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic } from "next/font/google";
+import { Alexandria } from "next/font/google";
 import "./globals.css";
 
-const ibmArabic = IBM_Plex_Sans_Arabic({
+const alexandria = Alexandria({
   subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-ibm-arabic",
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-alexandria",
 });
 
 export const metadata: Metadata = {
-  title: "ميزان AI | Mizan AI",
-  description: "تطبيق الإدارة المالية الذكية بالذكاء الاصطناعي",
+  title: "ميزان | Mizan",
+  description: "تطبيق الإدارة المالية الشخصية الذكي",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "ميزان AI",
+    title: "ميزان",
   },
 };
 
@@ -24,7 +24,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#07090F",
+  themeColor: "#0A0A0C",
 };
 
 export default function RootLayout({
@@ -33,8 +33,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className={ibmArabic.variable}>
-      <body className="font-sans antialiased selection:bg-emerald-500 selection:text-slate-950">
+    <html lang="ar" dir="rtl" className={alexandria.variable}>
+      <body className="font-sans antialiased selection:bg-emerald-500 selection:text-black">
         {children}
       </body>
     </html>

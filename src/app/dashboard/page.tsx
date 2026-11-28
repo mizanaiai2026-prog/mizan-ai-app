@@ -87,6 +87,7 @@ import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
 import { initAdsForUser, maybeShowInterstitialAd } from "@/lib/admob";
 import { requestAndScheduleReminders, syncHomeWidgetData } from "@/lib/native-features";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
+import { MotionIntro } from "@/components/MotionIntro";
 
 type Lang = "ar" | "en";
 type Theme = "light" | "dark";
@@ -202,6 +203,10 @@ export default function DashboardPage() {
   const [data, setData] = useState<any>(createZeroAppData("ar"));
   const [toast, setToast] = useState("");
   const [undoSnapshot, setUndoSnapshot] = useState<any>(null);
+  const [showIntro, setShowIntro] = useState(true);
+  const [pullDist, setPullDist] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pullStartY, setPullStartY] = useState<number | null>(null);
 
   // Bottom Sheets & Modals
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -571,30 +576,21 @@ export default function DashboardPage() {
   async function handleRequestPlus(cycle: "monthly" | "yearly" | "lifetime") {
     setUpgradeBusy(true);
     const price = cycle === "lifetime" ? globalSettings?.plus_lifetime_price || 2499 : cycle === "yearly" ? globalSettings?.plus_yearly_price || 999 : globalSettings?.plus_monthly_price || 99;
-    const productId = `mizan_plus_${cycle}`;
     try {
-      // في تطبيق الأندرويد الفعلي يتم استدعاء Google Play Billing ثم إرسال الـ purchaseToken للتفعيل التلقائي الفوري
-      const playBridge = (window as any)?.GooglePlayBilling;
-      let purchaseToken = "";
-      if (playBridge?.purchase) {
-        const result = await playBridge.purchase(productId);
-        purchaseToken = result?.purchaseToken || "";
-      } else {
-        // رابط متجر جوجل بلاي للاشتراك المباشر أو التفعيل التجريبي التلقائي
-        purchaseToken = `GP_TEST_${Date.now()}_${cycle.toUpperCase()}`;
-      }
-
-      const res = await fetch("/api/payments/google-play/verify", {
+      const res = await fetch("/api/payments/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ billingCycle: cycle, productId, purchaseToken, amount: price }),
+        body: JSON.stringify({
+          method: `طلب اشتراك (${cycle === "lifetime" ? "مدى الحياة" : cycle === "yearly" ? "سنوي" : "شهري"})`,
+          amount: price,
+          billingCycle: cycle,
+        }),
       });
-      const json = await res.json();
       if (res.ok) {
-        showToast(json?.message || (isAr ? "تم الدفع عبر Google Play وتفعيل Plus تلقائياً!" : "Plus activated via Google Play!"));
-        await loadAppState(true);
+        showToast(isAr ? "تم إرسال طلب التفعيل بنجاح — سيتم مراجعته وتفعيله من الإدارة." : "Activation request sent to Admin!");
       } else {
-        showToast(json?.error || "تعذر إتمام الاشتراك");
+        const json = await res.json().catch(() => ({}));
+        showToast(json?.error || "تعذر إرسال الطلب");
       }
     } finally {
       setUpgradeBusy(false);
@@ -624,13 +620,15 @@ export default function DashboardPage() {
     router.replace("/login");
   }
 
-  // Native Palette (High-Contrast Minimalist Dark & Clean White Light)
-  const bgApp = isDark ? "bg-[#090D16] text-slate-50" : "bg-[#F4F6FA] text-slate-900";
-  const surface = isDark ? "bg-[#131A29] border-white/[0.06]" : "bg-white border-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.03)]";
+  // Human-Crafted Matte Editorial Palette (Matte Obsidian Dark / Warm Alabaster Light)
+  const bgApp = isDark ? "bg-[#0A0A0C] text-[#F5F5F0]" : "bg-[#F6F5F2] text-[#141416]";
+  const surface = isDark
+    ? "bg-[#141417] border-white/[0.07]"
+    : "bg-white border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.03)]";
   const inputCls = isDark
-    ? "bg-[#0B101B] border-white/10 text-white placeholder:text-slate-500 focus:border-emerald-500"
-    : "bg-slate-100/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-600";
-  const muted = isDark ? "text-slate-400" : "text-slate-500";
+    ? "bg-[#0E0E11] border-white/[0.1] text-white placeholder:text-zinc-500 focus:border-emerald-500"
+    : "bg-[#F3F2EE] border-black/[0.07] text-[#141416] placeholder:text-zinc-400 focus:bg-white focus:border-[#141416]";
+  const muted = isDark ? "text-zinc-400" : "text-zinc-500";
   const BackIcon = isAr ? ChevronRight : ChevronLeft;
   const ForwardIcon = isAr ? ChevronLeft : ChevronRight;
 
@@ -708,11 +706,62 @@ export default function DashboardPage() {
   const firstName = (profile?.full_name || (isAr ? "صديقي" : "Friend")).split(" ")[0];
 
   return (
-    <div className={`min-h-screen ${bgApp} transition-colors duration-200 pb-28`}>
+    <div
+      className={`min-h-screen ${bgApp} transition-colors duration-200 pb-28`}
+      onTouchStart={(e) => {
+        if (window.scrollY <= 0 && !showAddSheet && !showOnboarding && !showWrapped) {
+          setPullStartY(e.touches[0].clientY);
+        } else {
+          setPullStartY(null);
+        }
+      }}
+      onTouchMove={(e) => {
+        if (pullStartY === null) return;
+        const dy = e.touches[0].clientY - pullStartY;
+        if (dy > 0 && window.scrollY <= 0) {
+          // Damped pull visual only; never calls preventDefault so scroll never breaks!
+          setPullDist(Math.min(72, Math.round(dy * 0.42)));
+        } else {
+          setPullDist(0);
+        }
+      }}
+      onTouchEnd={async () => {
+        if (pullDist >= 48 && !isRefreshing) {
+          setIsRefreshing(true);
+          setPullDist(0);
+          setPullStartY(null);
+          await loadAppState(true);
+          setIsRefreshing(false);
+          showToast(isAr ? "تم التحديث بنجاح ✓" : "Updated ✓");
+        } else {
+          setPullDist(0);
+          setPullStartY(null);
+        }
+      }}
+    >
+      {/* Motion Intro Splash on App Open */}
+      {showIntro && (
+        <MotionIntro
+          userName={profile?.full_name}
+          isAr={isAr}
+          onDone={() => setShowIntro(false)}
+        />
+      )}
+
+      {/* Smooth Pull-to-Refresh Indicator Pill (Doesn't shift or break scroll) */}
+      {(pullDist > 12 || isRefreshing) && (
+        <div
+          style={{ transform: `translate(-50%, ${isRefreshing ? 14 : Math.min(20, pullDist / 2)}px)` }}
+          className="fixed top-14 left-1/2 z-50 px-3.5 py-1.5 rounded-full bg-[#141417] text-white border border-white/10 shadow-xl flex items-center gap-2 text-[11px] font-medium transition-transform"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isRefreshing ? "animate-spin" : ""}`} />
+          <span>{isRefreshing ? (isAr ? "جاري التحديث..." : "Updating...") : pullDist >= 48 ? (isAr ? "اتركه للتحديث" : "Release to refresh") : (isAr ? "اسحب للتحديث" : "Pull to refresh")}</span>
+        </div>
+      )}
       {/* Centered Native Mobile Frame (Looks native on phones & clean on desktop too) */}
       <div className="max-w-xl mx-auto min-h-screen flex flex-col">
         {/* Top Native App Bar */}
-        <header className={`sticky top-0 z-30 safe-top px-4 pb-3 backdrop-blur-xl border-b ${isDark ? "bg-[#090D16]/85 border-white/[0.06]" : "bg-[#F4F6FA]/85 border-slate-200/70"}`}>
+        <header className={`sticky top-0 z-30 safe-top px-4 pb-3 backdrop-blur-xl border-b ${isDark ? "bg-[#0A0A0C]/90 border-white/[0.06]" : "bg-[#F6F5F2]/90 border-black/[0.05]"}`}>
           {isSubView ? (
             <div className="flex items-center justify-between">
               <button onClick={() => navigateTo("hub")} className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-90 transition ${surface}`}>
@@ -776,31 +825,31 @@ export default function DashboardPage() {
           {/* ==================== 1. HOME (NATIVE FINTECH SCREEN) ==================== */}
           {view === "home" && (
             <>
-              {/* Hero Balance Card */}
-              <div className="rounded-[28px] p-6 bg-gradient-to-br from-[#11192C] via-[#0F172A] to-[#064E3B] text-white shadow-xl border border-white/10 space-y-5 relative overflow-hidden">
-                <div className="flex items-center justify-between">
+              {/* Editorial Matte Banking Card (Human-Crafted Minimalism) */}
+              <div className={`rounded-[28px] p-6 border space-y-6 relative overflow-hidden ${isDark ? "bg-[#141417] border-white/[0.08] text-white" : "bg-[#141416] border-black/10 text-white shadow-[0_12px_32px_rgba(0,0,0,0.12)]"}`}>
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs text-slate-300 font-semibold">{isAr ? "المتاح للصرف بأمان" : "Safe-to-Spend"}</p>
-                    <h2 className="text-3xl font-extrabold tracking-tight mt-1 money-val">{fmt(metrics.safeToSpend)}</h2>
+                    <p className="text-[11px] text-zinc-400 font-medium tracking-wide">{isAr ? "المتاح للصرف بأمان" : "Safe to spend"}</p>
+                    <h2 className="text-[32px] font-bold tracking-tight mt-1.5 leading-none money-val">{fmt(metrics.safeToSpend)}</h2>
                   </div>
-                  <button onClick={() => setShowWrapped(true)} className="px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-[11px] font-bold flex items-center gap-1 active:scale-95 transition">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{isAr ? "ملخص الشهر" : "Wrapped"}</span>
+                  <button onClick={() => setShowWrapped(true)} className="px-3 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.12] text-zinc-200 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span>{isAr ? "ملخص الشهر" : "Summary"}</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10">
+                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/[0.08]">
                   <div>
-                    <p className="text-[10px] text-slate-400">{isAr ? "إجمالي السيولة" : "Liquidity"}</p>
-                    <p className="text-xs font-extrabold mt-0.5 money-val">{fmt(metrics.totalLiquidity)}</p>
+                    <p className="text-[10px] text-zinc-400">{isAr ? "السيولة الكلية" : "Liquidity"}</p>
+                    <p className="text-xs font-semibold mt-1 text-zinc-100 money-val">{fmt(metrics.totalLiquidity)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-400">{isAr ? "مصاريف الشهر" : "Expenses"}</p>
-                    <p className="text-xs font-extrabold mt-0.5 text-rose-300 money-val">{fmt(metrics.totalExpenses)}</p>
+                    <p className="text-[10px] text-zinc-400">{isAr ? "مصاريف الشهر" : "Spent"}</p>
+                    <p className="text-xs font-semibold mt-1 text-rose-400 money-val">{fmt(metrics.totalExpenses)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-400">{isAr ? "الصحة المالية" : "Health"}</p>
-                    <p className="text-xs font-extrabold mt-0.5 text-emerald-300">{metrics.healthScore}/100</p>
+                    <p className="text-[10px] text-zinc-400">{isAr ? "التوازن المالي" : "Score"}</p>
+                    <p className="text-xs font-semibold mt-1 text-emerald-400">{metrics.healthScore} / 100</p>
                   </div>
                 </div>
               </div>
@@ -1481,7 +1530,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ==================== NATIVE BOTTOM NAVIGATION BAR WITH RAISED (+) ==================== */}
-      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t safe-bottom backdrop-blur-xl ${isDark ? "bg-[#0F1523]/95 border-white/[0.08]" : "bg-white/95 border-slate-200"}`}>
+      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t safe-bottom backdrop-blur-xl ${isDark ? "bg-[#111114]/95 border-white/[0.07]" : "bg-white/95 border-black/[0.06]"}`}>
         <div className="max-w-xl mx-auto grid grid-cols-5 items-center px-2 pt-2 pb-1">
           <button onClick={() => navigateTo("home")} className={`flex flex-col items-center gap-0.5 active:scale-90 transition ${view === "home" ? "text-blue-500" : muted}`}>
             <Home className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "الرئيسية" : "Home"}</span>
@@ -1490,7 +1539,7 @@ export default function DashboardPage() {
             <ArrowLeftRight className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "المعاملات" : "Ledger"}</span>
           </button>
           <div className="flex justify-center -mt-7">
-            <button onClick={() => { setAddSheetTab("manual"); setShowAddSheet(true); }} className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-emerald-500 text-white shadow-xl shadow-blue-600/35 flex items-center justify-center active:scale-90 transition border-4 border-[#090D16] dark:border-[#090D16]">
+            <button onClick={() => { setAddSheetTab("manual"); setShowAddSheet(true); }} className="w-14 h-14 rounded-full bg-emerald-500 text-[#0A0A0C] shadow-lg shadow-emerald-500/25 flex items-center justify-center active:scale-90 transition border-4 border-[#0A0A0C]">
               <Plus className="w-7 h-7" />
             </button>
           </div>

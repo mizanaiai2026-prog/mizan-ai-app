@@ -5,11 +5,11 @@
 @layer base {
   html,
   body {
-    font-family: var(--font-ibm-arabic), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-alexandria), system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     -webkit-overflow-scrolling: touch;
-    scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
     margin: 0;
     padding: 0;
     width: 100%;
@@ -41,11 +41,12 @@
 
 .money-val {
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   transition: filter 0.2s ease;
 }
 
 body.privacy-blur .money-val {
-  filter: blur(9px);
+  filter: blur(10px);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -57,10 +58,10 @@ body.privacy-blur .money-val {
 }
 
 .safe-top {
-  padding-top: max(env(safe-area-inset-top, 12px), 12px);
+  padding-top: max(env(safe-area-inset-top, 14px), 14px);
 }
 .safe-bottom {
-  padding-bottom: max(env(safe-area-inset-bottom, 12px), 12px);
+  padding-bottom: max(env(safe-area-inset-bottom, 14px), 14px);
 }
 
 @keyframes slideUpSheet {
@@ -74,13 +75,13 @@ body.privacy-blur .money-val {
   }
 }
 .animate-sheet {
-  animation: slideUpSheet 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpSheet 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeInFast {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -88,5 +89,71 @@ body.privacy-blur .money-val {
   }
 }
 .animate-view {
-  animation: fadeInFast 0.16s ease-out forwards;
+  animation: fadeInFast 0.2s ease-out forwards;
+}
+
+/* Motion Intro Keyframes */
+@keyframes logoPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes drawBeam {
+  0% {
+    stroke-dashoffset: 120;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes textReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes introFadeOut {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.animate-logo-pop {
+  animation: logoPop 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-draw-beam {
+  stroke-dasharray: 120;
+  animation: drawBeam 0.85s ease-out 0.15s forwards;
+}
+.animate-text-reveal {
+  opacity: 0;
+  animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
+}
+.animate-text-reveal-delay {
+  opacity: 0;
+  animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards;
+}
+.animate-intro-exit {
+  animation: introFadeOut 0.4s ease-in forwards;
 }
