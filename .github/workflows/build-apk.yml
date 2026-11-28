@@ -54,7 +54,7 @@ jobs:
             ];
             for (const perm of perms) {
               if (!xml.includes(perm)) {
-                xml = xml.replace("<application",     <uses-permission android:name="" />\n    <application);
+                xml = xml.replace("<application", "    <uses-permission android:name=\"" + perm + "\" />\n    <application");
               }
             }
             if (!xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
@@ -62,8 +62,8 @@ jobs:
                 "</application>",
                 "        <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-3940256099942544~3347511713\" />\n    </application>"
               );
-              fs.writeFileSync(p, xml);
             }
+            fs.writeFileSync(p, xml);
           '
 
       - name: Build Debug APK
