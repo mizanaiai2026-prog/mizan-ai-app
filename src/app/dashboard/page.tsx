@@ -140,8 +140,8 @@ const PRO_SUB_PRESETS = [
   { name: "Netflix", amount: 165, cycle: "monthly", icon: Tv, color: "bg-red-500/15 text-red-500" },
   { name: "Spotify", amount: 70, cycle: "monthly", icon: Music, color: "bg-green-500/15 text-green-500" },
   { name: "YouTube Premium", amount: 90, cycle: "monthly", icon: Tv, color: "bg-rose-600/15 text-rose-500" },
-  { name: "اشتراك جيم (Gym)", amount: 750, cycle: "monthly", icon: Dumbbell, color: "bg-amber-500/15 text-amber-500" },
-  { name: "إنترنت منزلي", amount: 420, cycle: "monthly", icon: Wifi, color: "bg-indigo-500/15 text-indigo-500" },
+  { name: "Gym Membership", nameAr: "اشتراك جيم", amount: 750, cycle: "monthly", icon: Dumbbell, color: "bg-amber-500/15 text-amber-500" },
+  { name: "Home Internet", nameAr: "إنترنت منزلي", amount: 420, cycle: "monthly", icon: Wifi, color: "bg-indigo-500/15 text-indigo-500" },
 ];
 
 const ARAB_COUNTRIES = [
@@ -211,6 +211,11 @@ export default function DashboardPage() {
 
   // Bottom Sheets & Modals
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showConsentGate, setShowConsentGate] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [savingConsent, setSavingConsent] = useState(false);
+  const [showCancelSubModal, setShowCancelSubModal] = useState(false);
+  const [cancellingSub, setCancellingSub] = useState(false);
   const [showWrapped, setShowWrapped] = useState(false);
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [addSheetTab, setAddSheetTab] = useState<"manual" | "ai">("manual");
@@ -363,6 +368,7 @@ export default function DashboardPage() {
       if (json?.profile) {
         setProfile(json.profile);
         setAccountName(json.profile.full_name || "");
+        if (!json.profile.accepted_terms_at) setShowConsentGate(true);
         setAccountCountry(json.profile.country || "");
         setAccountAge(json.profile.age ? String(json.profile.age) : "");
         setAccountGender(json.profile.gender || "");
@@ -531,7 +537,7 @@ export default function DashboardPage() {
     if (!aiBarText.trim() && !imageBase64) return;
     setAiBarBusy(true);
     try {
-      const res = await fetch("/api/ai/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: aiBarText, imageBase64, imageMimeType }) });
+      const res = await fetch("/api/ai/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: aiBarText, imageBase64, imageMimeType, lang }) });
       const json = await res.json();
       if (!res.ok) { showToast(json?.error || "Error"); return; }
       const items = Array.isArray(json.items) ? json.items : json.parsed ? [json.parsed] : [];
@@ -818,9 +824,9 @@ export default function DashboardPage() {
       <div dir="rtl" className="min-h-screen bg-[#090D16] text-white flex items-center justify-center p-6">
         <div className="max-w-sm w-full bg-[#131A29] border border-rose-500/30 rounded-[28px] p-6 text-center space-y-4">
           <Ban className="w-10 h-10 text-rose-500 mx-auto" />
-          <h1 className="text-lg font-extrabold">{blockInfo.effectiveStatus === "banned" ? "تم حظر حسابك نهائياً" : "حسابك موقوف مؤقتاً"}</h1>
+          <h1 className="text-lg font-display font-extrabold">{blockInfo.effectiveStatus === "banned" ? (isAr ? "تم حظر حسابك نهائياً" : "Account Permanently Banned") : (isAr ? "حسابك موقوف مؤقتاً" : "Account Temporarily Suspended")}</h1>
           {profile?.ban_reason && <p className="text-xs text-rose-300 bg-rose-500/10 p-3 rounded-2xl">{profile.ban_reason}</p>}
-          <button onClick={signOut} className="w-full py-3 rounded-2xl bg-white/10 text-white text-xs font-bold">تسجيل الخروج</button>
+          <button onClick={signOut} className="w-full py-3 rounded-2xl bg-white/10 text-white text-xs font-bold">{isAr ? "تسجيل الخروج" : "Sign Out"}</button>
         </div>
       </div>
     );
@@ -831,9 +837,9 @@ export default function DashboardPage() {
       <div dir="rtl" className="min-h-screen bg-[#090D16] text-white flex items-center justify-center p-6">
         <div className="max-w-sm w-full bg-[#131A29] border border-blue-500/30 rounded-[28px] p-6 text-center space-y-4">
           <Rocket className="w-10 h-10 text-blue-400 mx-auto" />
-          <h1 className="text-lg font-extrabold">يتوفر تحديث جديد لتطبيق ميزان AI</h1>
-          <p className="text-xs text-slate-400">يرجى تحديث التطبيق من Google Play للاستمرار.</p>
-          {globalSettings.force_update_url && <a href={globalSettings.force_update_url} target="_blank" rel="noreferrer" className="block w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">تحديث الآن</a>}
+          <h1 className="text-lg font-display font-extrabold">{isAr ? "يتوفر تحديث جديد لتطبيق ميزان AI" : "New Update Available"}</h1>
+          <p className="text-xs text-slate-400">{isAr ? "يرجى تحديث التطبيق من Google Play للاستمرار." : "Please update Mizan AI from Google Play to continue."}</p>
+          {globalSettings.force_update_url && <a href={globalSettings.force_update_url} target="_blank" rel="noreferrer" className="block w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "تحديث الآن" : "Update Now"}</a>}
         </div>
       </div>
     );
@@ -922,40 +928,73 @@ export default function DashboardPage() {
       )}
       {/* Centered Native Mobile Frame (Looks native on phones & clean on desktop too) */}
       <div className="max-w-xl mx-auto min-h-screen flex flex-col">
-        {/* Top Native App Bar */}
-        <header className={`sticky top-0 z-30 safe-top px-4 pb-3 backdrop-blur-xl border-b ${isDark ? "bg-[#0A0A0C]/90 border-white/[0.06]" : "bg-[#F6F5F2]/90 border-black/[0.05]"}`}>
+        {/* Top Native App Bar (Redesigned Editorial Header) */}
+        <header className={`sticky top-0 z-30 safe-top px-4 pb-3.5 backdrop-blur-xl border-b ${isDark ? "bg-[#0D1117]/90 border-white/[0.06]" : "bg-[#F7F8FA]/90 border-slate-200/70"}`}>
           {isSubView ? (
-            <div className="flex items-center justify-between">
-              <button onClick={() => navigateTo("hub")} className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-90 transition ${surface}`}>
-                <BackIcon className="w-5 h-5" />
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={() => navigateTo("hub")}
+                className={`h-10 px-3.5 rounded-2xl border flex items-center gap-1.5 text-xs font-bold active:scale-95 transition ${surface}`}
+              >
+                <BackIcon className="w-4 h-4" />
+                <span>{isAr ? "رجوع" : "Back"}</span>
               </button>
-              <h1 className="text-base font-extrabold">{isAr ? subViewTitle[view]?.[0] : subViewTitle[view]?.[1]}</h1>
-              <button onClick={() => loadAppState(true)} className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-90 transition ${surface}`}>
+              <h1 className="text-base font-display font-extrabold truncate">
+                {isAr ? subViewTitle[view]?.[0] : subViewTitle[view]?.[1]}
+              </h1>
+              <button
+                onClick={() => loadAppState(true)}
+                className={`w-10 h-10 rounded-2xl border flex items-center justify-center active:scale-90 transition ${surface}`}
+              >
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between">
-              <button onClick={() => navigateTo("profile")} className="flex items-center gap-3 active:opacity-80 transition">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-blue-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md">
+            <div className="flex items-center justify-between gap-2">
+              {/* Brand Avatar & Bold Greeting */}
+              <button onClick={() => navigateTo("profile")} className="flex items-center gap-3 min-w-0 active:opacity-80 transition">
+                <div className="w-11 h-11 rounded-2xl bg-[#14191F] border border-[#E5C07B]/35 text-[#E5C07B] font-display font-extrabold text-base flex items-center justify-center shadow-sm shrink-0">
                   {firstName.charAt(0).toUpperCase()}
                 </div>
-                <div className="text-start">
-                  <p className={`text-[11px] font-semibold ${muted}`}>{isAr ? "أهلاً بك 👋" : "Welcome 👋"}</p>
-                  <div className="flex items-center gap-1.5">
-                    <h1 className="text-sm font-extrabold leading-tight">{firstName}</h1>
-                    {isPlus && <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 text-[9px] font-extrabold">PLUS</span>}
+                <div className="text-start min-w-0">
+                  <p className={`text-[11px] font-medium leading-none ${muted}`}>
+                    {isAr ? "أهلاً بك في ميزان" : "Welcome to Mizan"}
+                  </p>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <h1 className="text-base font-display font-extrabold leading-none truncate">{firstName}</h1>
+                    {isPlus && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#E5C07B]/20 text-[#D4AF37] text-[9px] font-extrabold tracking-wider">
+                        PLUS
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>
 
-              <div className="flex items-center gap-2">
-                {!isOnline && <span className="px-2 py-1 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold flex items-center gap-1"><WifiOff className="w-3 h-3" /></span>}
-                <button onClick={() => persistData({ ...data, settings: { ...data.settings, privacyMode: !data.settings.privacyMode } })} className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-90 transition ${surface}`}>
-                  {data?.settings?.privacyMode ? <EyeOff className="w-4 h-4 text-emerald-500" /> : <Eye className="w-4 h-4" />}
+              {/* Unified Compact Control Pill */}
+              <div className={`flex items-center gap-1 p-1 rounded-2xl border ${surface}`}>
+                {!isOnline && (
+                  <span className="px-2 py-1 rounded-xl bg-amber-500/20 text-amber-500 flex items-center">
+                    <WifiOff className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                <button
+                  onClick={() => persistData({ ...data, settings: { ...data.settings, lang: isAr ? "en" : "ar" } })}
+                  className={`h-8 px-2.5 rounded-xl text-[11px] font-display font-extrabold active:scale-90 transition ${isDark ? "hover:bg-white/10 text-slate-200" : "hover:bg-slate-100 text-slate-700"}`}
+                >
+                  {isAr ? "EN" : "ع"}
                 </button>
-                <button onClick={() => persistData({ ...data, settings: { ...data.settings, theme: isDark ? "light" : "dark" } })} className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-90 transition ${surface}`}>
-                  {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+                <button
+                  onClick={() => persistData({ ...data, settings: { ...data.settings, privacyMode: !data.settings.privacyMode } })}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition ${data?.settings?.privacyMode ? "bg-emerald-500/15 text-emerald-500" : isDark ? "hover:bg-white/10 text-slate-300" : "hover:bg-slate-100 text-slate-600"}`}
+                >
+                  {data?.settings?.privacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+                <button
+                  onClick={() => persistData({ ...data, settings: { ...data.settings, theme: isDark ? "light" : "dark" } })}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition ${isDark ? "hover:bg-white/10 text-[#E5C07B]" : "hover:bg-slate-100 text-slate-700"}`}
+                >
+                  {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -1143,7 +1182,7 @@ export default function DashboardPage() {
                     return (
                       <button key={qp.id} onClick={() => logQuickPreset(qp)} className={`px-3.5 py-2.5 rounded-2xl border shrink-0 flex items-center gap-2 text-xs font-bold active:scale-95 transition ${surface}`}>
                         <ci.Icon className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>{qp.label}</span>
+                        <span>{isAr ? qp.label : (qp.label === "قهوة" ? "Coffee" : qp.label === "مواصلات" ? "Transport" : qp.label === "غدا" ? "Lunch" : qp.label)}</span>
                         <span className="text-rose-500 font-extrabold money-val">{fmt(qp.amount)}</span>
                       </button>
                     );
@@ -1306,7 +1345,7 @@ export default function DashboardPage() {
                       </div>
                     ))}
                   </div>
-                  <form onSubmit={async (e) => { e.preventDefault(); if (!chatInput.trim()) return; const msg = chatInput.trim(); setChatHistory((p) => [...p, { role: "user", text: msg }]); setChatInput(""); setChatBusy(true); try { const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: msg, context: { currency: cur, ...metrics } }) }); const json = await res.json(); setChatHistory((p) => [...p, { role: "ai", text: json?.reply || json?.error || "Error" }]); } finally { setChatBusy(false); } }} className="flex gap-2">
+                  <form onSubmit={async (e) => { e.preventDefault(); if (!chatInput.trim()) return; const msg = chatInput.trim(); setChatHistory((p) => [...p, { role: "user", text: msg }]); setChatInput(""); setChatBusy(true); try { const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: msg, context: { currency: cur, ...metrics }, lang }) }); const json = await res.json(); setChatHistory((p) => [...p, { role: "ai", text: json?.reply || json?.error || "Error" }]); } finally { setChatBusy(false); } }} className="flex gap-2">
                     <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder={isAr ? "اسأل مستشارك المالي..." : "Ask anything..."} className={`flex-1 px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
                     <button disabled={chatBusy} className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 active:scale-90 transition">
                       <Send className="w-4 h-4" />
@@ -1445,7 +1484,7 @@ export default function DashboardPage() {
               </form>
               {data.debts.map((d: any) => (
                 <div key={d.id} className={`p-4 rounded-2xl border flex justify-between items-center ${surface}`}>
-                  <div><p className="text-xs font-extrabold">{d.person} ({d.direction === "owe" ? "عليا" : "ليا"})</p><p className={`text-[11px] ${muted}`}>{fmt(d.totalAmount)}</p></div>
+                  <div><p className="text-xs font-extrabold">{d.person} ({d.direction === "owe" ? (isAr ? "عليا" : "Owe") : (isAr ? "ليا" : "Owed")})</p><p className={`text-[11px] ${muted}`}>{fmt(d.totalAmount)}</p></div>
                   <button onClick={() => persistData({ ...data, debts: data.debts.filter((x: any) => x.id !== d.id) })} className="text-rose-500"><Trash2 className="w-4 h-4" /></button>
                 </div>
               ))}
@@ -1481,13 +1520,13 @@ export default function DashboardPage() {
                         onClick={() => {
                           if (!isPlus) { navigateTo("plus"); showToast(isAr ? "القوالب السريعة للاشتراكات متاحة في باقة Plus" : "Plus feature"); return; }
                           persistData({ ...data, subscriptions: [...data.subscriptions, { id: `s_${Date.now()}`, name: pr.name, amount: pr.amount, cycle: pr.cycle }] });
-                          showToast(isAr ? `تمت إضافة اشتراك ${pr.name}` : `Added ${pr.name}`);
+                          showToast(isAr ? `تمت إضافة اشتراك ${(pr as any).nameAr || pr.name}` : `Added ${pr.name}`);
                         }}
                         className={`p-2.5 rounded-2xl border flex items-center gap-2.5 text-start active:scale-95 transition ${isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"}`}
                       >
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${pr.color}`}><PIcon className="w-4 h-4" /></div>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold truncate">{pr.name}</p>
+                          <p className="text-[11px] font-extrabold truncate">{isAr && (pr as any).nameAr ? (pr as any).nameAr : pr.name}</p>
                           <p className={`text-[10px] money-val ${muted}`}>{fmt(pr.amount)}/{isAr ? "شهر" : "mo"}</p>
                         </div>
                       </button>
@@ -1530,7 +1569,7 @@ export default function DashboardPage() {
               <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
                 <h3 className="text-xs font-extrabold">{isAr ? "الأصول (الذهب والعملات)" : "Gold & FX"} ({fmt(metrics.assetsVal)})</h3>
                 <form onSubmit={(e) => { e.preventDefault(); if (!assetForm.name || !Number(assetForm.quantity)) return; persistData({ ...data, assets: [...data.assets, { id: `a_${Date.now()}`, ...assetForm, quantity: Number(assetForm.quantity), purchasePricePerUnit: 0 }] }); setAssetForm({ type: "gold21", name: "", quantity: "", purchasePricePerUnit: "" }); }} className="grid grid-cols-4 gap-2">
-                  <select value={assetForm.type} onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`}><option value="gold21">ذهب 21</option><option value="gold24">ذهب 24</option><option value="usd">USD</option></select>
+                  <select value={assetForm.type} onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`}><option value="gold21">{isAr ? "ذهب 21" : "Gold 21K"}</option><option value="gold24">{isAr ? "ذهب 24" : "Gold 24K"}</option><option value="usd">USD</option></select>
                   <input value={assetForm.name} onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })} placeholder={isAr ? "الوصف" : "Name"} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`} />
                   <input type="number" value={assetForm.quantity} onChange={(e) => setAssetForm({ ...assetForm, quantity: e.target.value })} placeholder={isAr ? "الكمية" : "Qty"} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`} />
                   <button className="rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">+</button>
@@ -1561,7 +1600,7 @@ export default function DashboardPage() {
                 {(data.challenges || []).map((ch: any) => (
                   <div key={ch.id} className="flex justify-between items-center text-xs pt-2 border-t border-slate-500/10">
                     <span>{ch.title} ({ch.doneDays}/{ch.targetDays})</span>
-                    <button onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: Math.min(x.targetDays, x.doneDays + 1) } : x) })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">+1 يوم</button>
+                    <button onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: Math.min(x.targetDays, x.doneDays + 1) } : x) })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">{isAr ? "+1 يوم" : "+1 Day"}</button>
                   </div>
                 ))}
               </div>
@@ -1609,7 +1648,7 @@ export default function DashboardPage() {
                 ].map((pl: any) => (
                   <button key={pl.cycle} disabled={upgradeBusy} onClick={() => handleRequestPlus(pl.cycle)} className={`w-full p-4 rounded-[22px] border flex items-center justify-between active:scale-[0.98] transition ${pl.cls}`}>
                     <span className="text-sm font-extrabold">{pl.title}</span>
-                    <span className="text-lg font-extrabold">{pl.price} ج.م</span>
+                    <span className="text-lg font-display font-extrabold">{pl.price} {isAr ? "ج.م" : "EGP"}</span>
                   </button>
                 ))}
               </div>
@@ -1617,7 +1656,7 @@ export default function DashboardPage() {
                 <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-amber-500" /> {isAr ? "كود خصم أو تفعيل" : "Promo Code"}</p>
                 <div className="flex gap-2">
                   <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                  <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{promoBusy ? "..." : "تفعيل"}</button>
+                  <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                 </div>
                 {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
               </form>
@@ -1678,7 +1717,7 @@ export default function DashboardPage() {
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-extrabold">{isAr ? "باقتك الحالية:" : "Current Plan:"}</p>
                       <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-xs font-extrabold">
-                        {isPlus ? (profile?.plan_billing_cycle === "lifetime" ? "Plus مدى الحياة" : "Plus نشط") : "Free"}
+                        {isPlus ? (profile?.plan_billing_cycle === "lifetime" ? (isAr ? "Plus مدى الحياة" : "Plus Lifetime") : (isAr ? "Plus نشط" : "Plus Active")) : "Free"}
                       </span>
                     </div>
                     {isPlus && profile?.plan_expires_at && profile?.plan_billing_cycle !== "lifetime" && (
@@ -1688,6 +1727,21 @@ export default function DashboardPage() {
                       <button onClick={() => navigateTo("plus")} className="w-full py-2.5 rounded-xl bg-[#14191F] text-[#E5C07B] text-xs font-extrabold">
                         {isAr ? "عرض باقات الترقية إلى Plus" : "View Plus Plans"}
                       </button>
+                    )}
+                    {isPlus && (
+                      <div className="pt-2 border-t border-slate-500/10 space-y-2">
+                        <p className={`text-[11px] leading-relaxed ${muted}`}>
+                          {isAr
+                            ? "ملاحظة: وفقاً لسياسة الإلغاء، جميع المبالغ المدفوعة للاشتراكات غير قابلة للاسترداد نهائياً."
+                            : "Note: Per our cancellation policy, all subscription payments are strictly non-refundable."}
+                        </p>
+                        <button
+                          onClick={() => setShowCancelSubModal(true)}
+                          className="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold transition"
+                        >
+                          {isAr ? "إلغاء اشتراك Plus" : "Cancel Plus Subscription"}
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1893,7 +1947,12 @@ export default function DashboardPage() {
                   </div>
 
                   <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "6. حقوقك وحذف الحساب نهائياً" : "6. Your Rights & Account Deletion"}</p>
+                    <p className="font-extrabold text-rose-500 mb-1">{isAr ? "6. سياسة إلغاء الاشتراك وعدم استرداد الأموال (Non-Refundable)" : "6. Subscription Cancellation & Non-Refundable Policy"}</p>
+                    <p className={muted}>{isAr ? "يحق للمستخدم إلغاء اشتراكه في باقة ميزان بلس (Plus) في أي وقت من خلال الإعدادات ← الاشتراك والدعوات. ومع ذلك، يقر المستخدم ويوافق صراحةً على أن جميع المبالغ المدفوعة مقابل الاشتراكات (الشهرية أو السنوية أو مدى الحياة) نهائية ولا تُرد بأي حال من الأحوال (No Refunds) سواء تم إلغاء الاشتراك قبل انتهاء المدة أو عند عدم استخدام الخدمة أو عند إيقاف الحساب لمخالفة الشروط." : "Users may cancel their Plus subscription at any time from Settings → Plan & Invite. However, all subscription fees (Monthly, Yearly, or Lifetime) are final and strictly non-refundable under any circumstances, including early cancellation, non-use, or account termination."}</p>
+                  </div>
+
+                  <div>
+                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "7. حقوقك وحذف الحساب نهائياً" : "7. Your Rights & Account Deletion"}</p>
                     <p className={muted}>{isAr ? "لك الحق الكامل في تعديل بياناتك أو تصديرها أو حذف حسابك وجميع بياناتك نهائياً من السيرفر في أي وقت عبر الإعدادات ← مسح الحساب. استمرارك في استخدام التطبيق يُعد موافقة صريحة ونهائية على جميع بنود هذه السياسة." : "You may export or permanently delete your account at any time. Continued use constitutes full acceptance of these terms."}</p>
                   </div>
                 </div>
@@ -1996,10 +2055,10 @@ export default function DashboardPage() {
                   <>
                     <textarea rows={2} value={aiBarText} onChange={(e) => setAiBarText(e.target.value)} placeholder={isAr ? 'مثال: "دفعت 150 بنزين و 200 سوبر ماركت"' : 'e.g. "150 gas and 200 groceries"'} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={startVoice} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 ${recording ? "bg-rose-600 text-white" : "bg-slate-500/15"}`}><Mic className="w-4 h-4" /> {recording ? "جاري التسجيل..." : "تحدث بصوتك"}</button>
-                      <label className="py-3 rounded-2xl bg-slate-500/15 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"><Camera className="w-4 h-4" /> <span>تصوير فاتورة</span><input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleReceiptFile} /></label>
+                      <button type="button" onClick={startVoice} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 ${recording ? "bg-rose-600 text-white" : "bg-slate-500/15"}`}><Mic className="w-4 h-4" /> {recording ? (isAr ? "جاري التسجيل..." : "Listening...") : (isAr ? "تحدث بصوتك" : "Speak")}</button>
+                      <label className="py-3 rounded-2xl bg-slate-500/15 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"><Camera className="w-4 h-4" /> <span>{isAr ? "تصوير فاتورة" : "Scan Receipt"}</span><input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleReceiptFile} /></label>
                     </div>
-                    <button disabled={aiBarBusy} onClick={() => handleSmartAiEntry()} className="w-full py-3.5 rounded-2xl bg-amber-500 text-slate-950 text-sm font-extrabold">{aiBarBusy ? "جاري التحليل..." : "تسجيل ذكي"}</button>
+                    <button disabled={aiBarBusy} onClick={() => handleSmartAiEntry()} className="w-full py-3.5 rounded-2xl bg-amber-500 text-slate-950 text-sm font-extrabold">{aiBarBusy ? (isAr ? "جاري التحليل..." : "Analyzing...") : (isAr ? "تسجيل ذكي" : "Smart Log")}</button>
                   </>
                 )}
               </div>
@@ -2024,7 +2083,7 @@ export default function DashboardPage() {
               {activePopupNotif.promo_code && (
                 <div className="p-3 rounded-xl bg-amber-500/15 flex justify-between items-center text-xs">
                   <strong className="font-mono text-amber-500">{activePopupNotif.promo_code}</strong>
-                  <button onClick={() => { navigator.clipboard?.writeText(activePopupNotif.promo_code); showToast("تم النسخ"); }} className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold">نسخ</button>
+                  <button onClick={() => { navigator.clipboard?.writeText(activePopupNotif.promo_code); showToast(isAr ? "تم النسخ" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold">{isAr ? "نسخ" : "Copy"}</button>
                 </div>
               )}
               <button onClick={() => { dismissNotif(activePopupNotif.id); if (activePopupNotif.cta_url) window.open(activePopupNotif.cta_url, "_blank"); else if (activePopupNotif.action_tab) navigateTo(activePopupNotif.action_tab as ViewId); }} className="w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">
@@ -2068,13 +2127,120 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* ==================== MANDATORY LEGAL CONSENT GATE (NEW & EXISTING USERS) ==================== */}
+      {showConsentGate && !showIntro && (
+        <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className={`w-full max-w-md rounded-t-[32px] sm:rounded-[28px] border p-6 safe-bottom space-y-4 animate-sheet ${surface}`}>
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-base font-display font-extrabold">
+                  {isAr ? "الموافقة على سياسة الخصوصية والاستخدام" : "Privacy Policy & Terms Consent"}
+                </h2>
+                <p className={`text-[11px] ${muted}`}>
+                  {isAr ? "مطلوب للمتابعة واستخدام تطبيق ميزان AI" : "Required to continue using Mizan AI"}
+                </p>
+              </div>
+            </div>
+
+            <div className={`p-3.5 rounded-2xl text-[11px] leading-relaxed space-y-2 max-h-48 overflow-y-auto border ${isDark ? "bg-[#0D1117] border-white/10 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-600"}`}>
+              <p>• <strong>{isAr ? "إخلاء المسؤولية:" : "Zero Liability:"}</strong> {isAr ? "ميزان AI أداة تنظيمية شخصية فقط ولا يُعد مستشاراً مالياً أو قانونياً معتمداً، ولا تتحمل إدارة التطبيق أي مسؤولية قانونية أو مالية عن قراراتك." : "Mizan AI is a personal tracking tool only. Management bears zero legal or financial liability for your decisions."}</p>
+              <p>• <strong>{isAr ? "الخصوصية:" : "Privacy:"}</strong> {isAr ? "بياناتك مشفرة ومعزولة تماماً، ولا يقرأ التطبيق رسائل البنك أو بياناتك البنكية السرية." : "Your data is encrypted and isolated; we never read bank SMS or credentials."}</p>
+              <p>• <strong>{isAr ? "سياسة الإلغاء وعدم الاسترداد:" : "Non-Refundable Policy:"}</strong> {isAr ? "يمكنك إلغاء اشتراك Plus في أي وقت، وجميع المبالغ المدفوعة نهائية ولا تُرد بأي حال من الأحوال." : "You may cancel Plus anytime; all paid subscription fees are strictly non-refundable."}</p>
+            </div>
+
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={consentChecked}
+                onChange={(e) => setConsentChecked(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0"
+              />
+              <span>
+                {isAr
+                  ? "أقرّ بأني قرأت وأوافق على سياسة الخصوصية، الشروط والأحكام، إخلاء المسؤولية القانونية، وسياسة عدم استرداد مبالغ الاشتراك."
+                  : "I have read and agree to the Privacy Policy, Terms of Use, Legal Disclaimer, and Non-Refundable Subscription Policy."}
+              </span>
+            </label>
+
+            <button
+              disabled={!consentChecked || savingConsent}
+              onClick={async () => {
+                setSavingConsent(true);
+                try {
+                  const res = await fetch("/api/account/accept-terms", { method: "POST" });
+                  if (res.ok) {
+                    const json = await res.json();
+                    setProfile((p: any) => ({ ...p, accepted_terms_at: json.accepted_terms_at }));
+                    setShowConsentGate(false);
+                    showToast(isAr ? "تم تسجيل موافقتك بنجاح ✓" : "Terms accepted ✓");
+                  }
+                } finally {
+                  setSavingConsent(false);
+                }
+              }}
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-display font-extrabold active:scale-95 transition"
+            >
+              {savingConsent ? "..." : isAr ? "موافقة والمتابعة للتطبيق" : "Agree & Continue"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== CANCEL SUBSCRIPTION CONFIRMATION MODAL ==================== */}
+      {showCancelSubModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowCancelSubModal(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[28px] border p-6 space-y-4 shadow-2xl ${surface}`}>
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 mx-auto flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="text-center space-y-1.5">
+              <h3 className="text-base font-display font-extrabold">
+                {isAr ? "تأكيد إلغاء اشتراك Plus؟" : "Cancel Plus Subscription?"}
+              </h3>
+              <p className={`text-xs leading-relaxed ${muted}`}>
+                {isAr
+                  ? "سيتم تحويل حسابك فوراً إلى الباقة المجانية (Free) وإيقاف ميزات الذكاء الاصطناعي. يرجى العلم بأن المبالغ المدفوعة لا تُرد بأي حال من الأحوال وفقاً لسياسة الاستخدام."
+                  : "Your account will immediately revert to Free and AI features will be locked. All paid fees are strictly non-refundable."}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                disabled={cancellingSub}
+                onClick={async () => {
+                  setCancellingSub(true);
+                  try {
+                    const res = await fetch("/api/subscription/cancel", { method: "POST" });
+                    if (res.ok) {
+                      setShowCancelSubModal(false);
+                      await loadAppState(true);
+                      showToast(isAr ? "تم إلغاء الاشتراك بنجاح" : "Subscription cancelled");
+                    }
+                  } finally {
+                    setCancellingSub(false);
+                  }
+                }}
+                className="flex-1 py-3 rounded-2xl bg-rose-600 text-white text-xs font-extrabold"
+              >
+                {cancellingSub ? "..." : isAr ? "نعم، إلغاء الاشتراك" : "Yes, Cancel"}
+              </button>
+              <button onClick={() => setShowCancelSubModal(false)} className="flex-1 py-3 rounded-2xl bg-slate-500/15 text-xs font-bold">
+                {isAr ? "تراجع" : "Keep Plus"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Floating Native Toast with Undo */}
       {toast && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-2xl flex items-center gap-3 border border-white/10">
           <span>{toast}</span>
           {undoSnapshot && (
             <button onClick={async () => { const r = undoSnapshot; setUndoSnapshot(null); setToast(""); await persistData(r); }} className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 font-extrabold flex items-center gap-1">
-              <Undo2 className="w-3 h-3" /><span>تراجع</span>
+              <Undo2 className="w-3 h-3" /><span>{isAr ? "تراجع" : "Undo"}</span>
             </button>
           )}
         </div>

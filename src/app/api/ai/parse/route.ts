@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: "مفتاح GEMINI_API_KEY غير مضبوط." }, { status: 500 });
+      return NextResponse.json({ error: "GEMINI_API_KEY is not configured." }, { status: 500 });
     }
 
     const supabase = await createClient();
@@ -19,8 +19,12 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: "يرجى تسجيل الدخول أولاً." }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const body = await req.json().catch(() => ({}));
+    const lang = body?.lang === "en" ? "en" : "ar";
+    const isEn = lang === "en";
 
     const admin = createAdminClient();
     const [{ data: profile }, { data: settings }] = await Promise.all([
@@ -33,35 +37,46 @@ export async function POST(req: Request) {
     ]);
 
     if (settings && settings.ai_enabled_global === false) {
-      return NextResponse.json({ error: "خدمة الذكاء الاصطناعي متوقفة مؤقتاً من الإدارة." }, { status: 503 });
+      return NextResponse.json(
+        { error: isEn ? "AI service is temporarily disabled." : "خدمة الذكاء الاصطناعي متوقفة مؤقتاً من الإدارة." },
+        { status: 503 }
+      );
     }
 
     if (isAccountBlocked(profile?.account_status, profile?.suspended_until).blocked) {
-      return NextResponse.json({ error: "حسابك موقوف أو محظور." }, { status: 403 });
+      return NextResponse.json(
+        { error: isEn ? "Account suspended or banned." : "حسابك موقوف أو محظور." },
+        { status: 403 }
+      );
     }
 
     const check = canUseAi(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle);
     if (!check.allowed) {
       return NextResponse.json(
-        { error: check.reason || "الإدخال السريع ومسح الفواتير متاحان لمشتركي ميزان بلس (Plus) فقط." },
+        { error: isEn ? "Smart AI Entry & Receipt OCR are Mizan Plus features." : check.reason },
         { status: 403 }
       );
     }
 
     const usedCount = Number(profile?.ai_requests_used) || 0;
-    const body = await req.json().catch(() => ({}));
     const text = String(body?.text || "").trim();
     const imageBase64 = body?.imageBase64 ? String(body.imageBase64) : null;
     const imageMimeType = body?.imageMimeType ? String(body.imageMimeType) : null;
 
     if (!text && !imageBase64) {
-      return NextResponse.json({ error: "اكتب المعاملة المالية أو ارفع صورة فاتورة أولاً." }, { status: 400 });
+      return NextResponse.json(
+        { error: isEn ? "Type a transaction or upload a receipt first." : "اكتب المعاملة المالية أو ارفع صورة فاتورة أولاً." },
+        { status: 400 }
+      );
     }
 
-    const prompt = `حلل النص المالي أو صورة الفاتورة التالية واستخرج كل المعاملات الموجودة (حتى لو كانت جملة واحدة تحتوي على عدة معاملات مختلفة مثل: دفعت 200 بنزين و 450 سوبر ماركت و 80 قهوة).
-أرجع JSON فقط بدون أي نص إضافي بالشكل التالي:
+    const prompt = `Extract all financial transactions from the user's input text (which may be in English or Arabic and may contain multiple items) or attached receipt image.
+Return STRICT JSON only with this exact schema:
 {"items":[{"type":"expense" | "income","amount":number,"category":"أكل وشرب" | "مواصلات" | "فواتير وإنترنت" | "سكن وإيجار" | "تعليم وتطوير" | "صحة وعلاج" | "تسوق وملابس" | "ترفيه وقهوة" | "أقساط وديون" | "مرتب شهري" | "عمل حر ومشاريع" | "أخرى","note":string}]}
-النص: ${text || "استخرج الإجمالي أو البنود من صورة الفاتورة المرفقة"}`;
+IMPORTANT:
+- Always map "category" to one of the exact Arabic category IDs listed above (the app translates it automatically to English/Arabic).
+- Write "note" in ${isEn ? "English" : "Arabic"}.
+Input: ${text || "Extract total or items from the attached receipt image"}`;
 
     const { text: rawText } = await callGeminiWithFallback({
       apiKey,
@@ -73,13 +88,9 @@ export async function POST(req: Request) {
     let items: any[] = [];
     try {
       const parsed = JSON.parse(rawText);
-      if (Array.isArray(parsed?.items)) {
-        items = parsed.items;
-      } else if (Array.isArray(parsed)) {
-        items = parsed;
-      } else if (parsed?.amount) {
-        items = [parsed];
-      }
+      if (Array.isArray(parsed?.items)) items = parsed.items;
+      else if (Array.isArray(parsed)) items = parsed;
+      else if (parsed?.amount) items = [parsed];
     } catch {
       items = [];
     }
@@ -90,7 +101,7 @@ export async function POST(req: Request) {
         type: it.type === "income" ? "income" : "expense",
         amount: Number(it.amount),
         category: String(it.category || "أخرى"),
-        note: String(it.note || text || "فاتورة"),
+        note: String(it.note || text || (isEn ? "Receipt" : "فاتورة")),
       }));
 
     await admin
@@ -105,6 +116,6 @@ export async function POST(req: Request) {
       plan: normalizePlan(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle),
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "تعذر تحليل النص أو الفاتورة حالياً." }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "Could not analyze input right now." }, { status: 500 });
   }
 }

@@ -3,9 +3,33 @@
 @tailwind utilities;
 
 @layer base {
+  html[lang="ar"] body {
+    font-family: var(--font-body-ar), system-ui, sans-serif;
+  }
+  html[lang="en"] body {
+    font-family: var(--font-body-en), system-ui, sans-serif;
+  }
+
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3,
+  html[lang="ar"] .font-display {
+    font-family: var(--font-display-ar), system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+
+  html[lang="en"] h1,
+  html[lang="en"] h2,
+  html[lang="en"] h3,
+  html[lang="en"] .font-display {
+    font-family: var(--font-display-en), system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+
   html,
   body {
-    font-family: var(--font-alexandria), system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     -webkit-overflow-scrolling: touch;
@@ -92,68 +116,25 @@ body.privacy-blur .money-val {
   animation: fadeInFast 0.2s ease-out forwards;
 }
 
-/* Motion Intro Keyframes */
 @keyframes logoPop {
-  0% {
-    opacity: 0;
-    transform: scale(0.72) rotate(-8deg);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(1.06) rotate(2deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
+  0% { opacity: 0; transform: scale(0.72) rotate(-8deg); }
+  65% { opacity: 1; transform: scale(1.06) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
-
 @keyframes drawBeam {
-  0% {
-    stroke-dashoffset: 120;
-  }
-  100% {
-    stroke-dashoffset: 0;
-  }
+  0% { stroke-dashoffset: 120; }
+  100% { stroke-dashoffset: 0; }
 }
-
 @keyframes textReveal {
-  0% {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  0% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes introFadeOut {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.04);
-  }
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.04); }
 }
-
-.animate-logo-pop {
-  animation: logoPop 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-.animate-draw-beam {
-  stroke-dasharray: 120;
-  animation: drawBeam 0.85s ease-out 0.15s forwards;
-}
-.animate-text-reveal {
-  opacity: 0;
-  animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
-}
-.animate-text-reveal-delay {
-  opacity: 0;
-  animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards;
-}
-.animate-intro-exit {
-  animation: introFadeOut 0.4s ease-in forwards;
-}
+.animate-logo-pop { animation: logoPop 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-draw-beam { stroke-dasharray: 120; animation: drawBeam 0.85s ease-out 0.15s forwards; }
+.animate-text-reveal { opacity: 0; animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards; }
+.animate-text-reveal-delay { opacity: 0; animation: textReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards; }
+.animate-intro-exit { animation: introFadeOut 0.4s ease-in forwards; }

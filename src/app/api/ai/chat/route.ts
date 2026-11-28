@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: "مفتاح GEMINI_API_KEY غير مضبوط." }, { status: 500 });
+      return NextResponse.json({ error: "GEMINI_API_KEY is not configured." }, { status: 500 });
     }
 
     const supabase = await createClient();
@@ -19,8 +19,12 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: "يرجى تسجيل الدخول أولاً." }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const body = await req.json().catch(() => ({}));
+    const lang = body?.lang === "en" ? "en" : "ar";
+    const isEn = lang === "en";
 
     const admin = createAdminClient();
     const [{ data: profile }, { data: settings }] = await Promise.all([
@@ -33,36 +37,45 @@ export async function POST(req: Request) {
     ]);
 
     if (settings && settings.ai_enabled_global === false) {
-      return NextResponse.json({ error: "خدمة الذكاء الاصطناعي متوقفة مؤقتاً من الإدارة." }, { status: 503 });
+      return NextResponse.json(
+        { error: isEn ? "AI service is temporarily disabled by admin." : "خدمة الذكاء الاصطناعي متوقفة مؤقتاً من الإدارة." },
+        { status: 503 }
+      );
     }
 
     if (isAccountBlocked(profile?.account_status, profile?.suspended_until).blocked) {
-      return NextResponse.json({ error: "حسابك موقوف أو محظور." }, { status: 403 });
+      return NextResponse.json(
+        { error: isEn ? "Your account is suspended or banned." : "حسابك موقوف أو محظور." },
+        { status: 403 }
+      );
     }
 
     const check = canUseAi(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle);
     if (!check.allowed) {
       return NextResponse.json(
-        { error: check.reason || "هذه الميزة متاحة لمشتركي ميزان بلس (Plus) فقط." },
+        { error: isEn ? "AI Financial Advisor is available for Mizan Plus subscribers only." : check.reason },
         { status: 403 }
       );
     }
 
     const usedCount = Number(profile?.ai_requests_used) || 0;
-    const body = await req.json().catch(() => ({}));
     const prompt = String(body?.prompt || body?.message || "").trim();
     const contextData = body?.context || null;
 
     if (!prompt) {
-      return NextResponse.json({ error: "يرجى إدخال سؤالك أولاً." }, { status: 400 });
+      return NextResponse.json(
+        { error: isEn ? "Please enter your question first." : "يرجى إدخال سؤالك أولاً." },
+        { status: 400 }
+      );
     }
 
-    const systemInstruction =
-      "أنت مساعد مالي ذكي لتطبيق ميزان AI. أجب بنفس لغة المستخدم بوضوح واختصار وعملي بناءً على بياناته المالية.";
+    const systemInstruction = isEn
+      ? "You are Mizan AI, a sharp, concise personal finance assistant. Respond STRICTLY in clear, natural English using the user's real financial numbers. Keep advice practical and easy to read."
+      : "أنت مساعد مالي ذكي لتطبيق ميزان AI. أجب باللغة العربية بوضوح واختصار وعملي بناءً على بيانات المستخدم المالية.";
 
     const fullPrompt = contextData
-      ? `${systemInstruction}\n\nملخص المستخدم المالي:\n${JSON.stringify(contextData)}\n\nسؤال المستخدم:\n${prompt}`
-      : `${systemInstruction}\n\nسؤال المستخدم:\n${prompt}`;
+      ? `${systemInstruction}\n\nUser Financial Summary:\n${JSON.stringify(contextData)}\n\nUser Question:\n${prompt}`
+      : `${systemInstruction}\n\nUser Question:\n${prompt}`;
 
     const { text: reply, modelUsed } = await callGeminiWithFallback({
       apiKey,
@@ -82,6 +95,6 @@ export async function POST(req: Request) {
       plan: normalizePlan(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle),
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "تعذر الاتصال بالمساعد الذكي حالياً." }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "AI service temporarily unavailable." }, { status: 500 });
   }
 }
