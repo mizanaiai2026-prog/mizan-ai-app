@@ -15,21 +15,24 @@ const TEST_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712";
 let initialized = false;
 let actionCounter = 0;
 
-export async function initAdsForUser(plan?: string | null) {
+export async function initAdsForUser(
+  plan?: string | null,
+  expiresAt?: string | null,
+  billingCycle?: string | null,
+  adsEnabledGlobal = true
+) {
   if (!Capacitor.isNativePlatform()) return;
 
-  const userPlan = normalizePlan(plan);
+  const userPlan = normalizePlan(plan, expiresAt, billingCycle);
 
-  if (userPlan === "plus") {
+  if (!adsEnabledGlobal || userPlan === "plus") {
     await hideBannerAd();
     return;
   }
 
   try {
     if (!initialized) {
-      await AdMob.initialize({
-        initializeForTesting: true,
-      });
+      await AdMob.initialize({ initializeForTesting: true });
       initialized = true;
     }
     await showBannerAd();
@@ -40,7 +43,6 @@ export async function initAdsForUser(plan?: string | null) {
 
 export async function showBannerAd() {
   if (!Capacitor.isNativePlatform()) return;
-
   try {
     const options: BannerAdOptions = {
       adId: TEST_BANNER_ID,
@@ -64,12 +66,16 @@ export async function hideBannerAd() {
   }
 }
 
-export async function maybeShowInterstitialAd(plan?: string | null) {
+export async function maybeShowInterstitialAd(
+  plan?: string | null,
+  expiresAt?: string | null,
+  billingCycle?: string | null,
+  adsEnabledGlobal = true
+) {
   if (!Capacitor.isNativePlatform()) return;
-  if (normalizePlan(plan) === "plus") return;
+  if (!adsEnabledGlobal || normalizePlan(plan, expiresAt, billingCycle) === "plus") return;
 
   actionCounter += 1;
-  // عرض إعلان بيني كل 4 عمليات للمستخدم المجاني فقط
   if (actionCounter % 4 !== 0) return;
 
   try {
