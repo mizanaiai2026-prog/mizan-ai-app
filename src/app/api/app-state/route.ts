@@ -17,12 +17,11 @@ export async function GET() {
     }
 
     const admin = createAdminClient();
-
     const [{ data: existingProfile, error: profErr }, { data: settingsRow }] = await Promise.all([
       admin
         .from("profiles")
         .select(
-          "id, email, full_name, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
+          "id, user_code, email, full_name, country, age, gender, role, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, ai_requests_used, app_data"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -34,13 +33,13 @@ export async function GET() {
     }
 
     let profile = existingProfile;
-
-    // إنشاء البروفايل تلقائياً إن لم يكن موجوداً
     if (!profile) {
+      const generatedCode = `MZ-${Math.floor(10000 + Math.random() * 89999)}`;
       const { data: created } = await admin
         .from("profiles")
         .insert({
           id: user.id,
+          user_code: generatedCode,
           email: user.email || "",
           full_name: user.user_metadata?.full_name || "مستخدم ميزان",
           role: "user",
@@ -58,8 +57,13 @@ export async function GET() {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
     }
 
-    // التحقق التلقائي من انتهاء مدة الاشتراك وتحويله إلى Free تلقائياً في قاعدة البيانات
     const updates: Record<string, any> = {};
+    if (!profile.user_code) {
+      const code = `MZ-${Math.floor(10000 + Math.random() * 89999)}`;
+      profile.user_code = code;
+      updates.user_code = code;
+    }
+
     if (isPlanExpired(profile.plan, profile.plan_expires_at, profile.plan_billing_cycle)) {
       profile.plan = "free";
       profile.plan_expires_at = null;
@@ -69,7 +73,6 @@ export async function GET() {
       updates.plan_billing_cycle = "free";
     }
 
-    // التحقق التلقائي من انتهاء الإيقاف المؤقت وفك الإيقاف تلقائياً
     const blockCheck = isAccountBlocked(profile.account_status, profile.suspended_until);
     if (profile.account_status === "suspended" && !blockCheck.blocked) {
       profile.account_status = "active";
@@ -100,8 +103,12 @@ export async function GET() {
     return NextResponse.json({
       profile: {
         id: profile.id,
+        user_code: profile.user_code,
         email: profile.email || user.email || "",
         full_name: profile.full_name || "مستخدم ميزان",
+        country: profile.country || "",
+        age: profile.age ?? null,
+        gender: profile.gender || "",
         role: profile.role || "user",
         plan: profile.plan || "free",
         plan_expires_at: profile.plan_expires_at || null,
@@ -143,21 +150,20 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const appData = body?.appData || {};
-    const fullName = body?.fullName ? String(body.fullName).trim() : undefined;
-
     const updatePayload: Record<string, any> = {
       app_data: appData,
       updated_at: new Date().toISOString(),
     };
-    if (fullName) {
-      updatePayload.full_name = fullName;
+
+    if (body?.fullName !== undefined) updatePayload.full_name = String(body.fullName).trim();
+    if (body?.country !== undefined) updatePayload.country = String(body.country).trim();
+    if (body?.gender !== undefined) updatePayload.gender = String(body.gender).trim();
+    if (body?.age !== undefined) {
+      const a = Number(body.age);
+      updatePayload.age = a > 0 && a < 120 ? a : null;
     }
 
-    const { error } = await admin
-      .from("profiles")
-      .update(updatePayload)
-      .eq("id", user.id);
-
+    const { error } = await admin.from("profiles").update(updatePayload).eq("id", user.id);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }

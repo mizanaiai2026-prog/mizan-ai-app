@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canUseAi, isAccountBlocked, normalizePlan } from "@/lib/plan-limits";
+import { callGeminiWithFallback } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
 
@@ -59,31 +60,11 @@ export async function POST(req: Request) {
 {"type":"expense" | "income","amount":number,"category":string,"note":string}
 الجملة: ${text}`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          generationConfig: { responseMimeType: "application/json" },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-        }),
-      }
-    );
-
-    const geminiData = await geminiRes.json().catch(() => ({}));
-    if (!geminiRes.ok) {
-      return NextResponse.json(
-        { error: geminiData?.error?.message || `خطأ من Gemini (${geminiRes.status})` },
-        { status: geminiRes.status }
-      );
-    }
-
-    const rawText =
-      geminiData?.candidates?.[0]?.content?.parts
-        ?.map((p: any) => p?.text || "")
-        .join("")
-        .trim() || "{}";
+    const { text: rawText } = await callGeminiWithFallback({
+      apiKey,
+      prompt,
+      jsonMode: true,
+    });
 
     let parsed: any = {};
     try {
@@ -103,6 +84,6 @@ export async function POST(req: Request) {
       plan: normalizePlan(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle),
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Server error" }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "تعذر تحليل النص حالياً." }, { status: 500 });
   }
 }

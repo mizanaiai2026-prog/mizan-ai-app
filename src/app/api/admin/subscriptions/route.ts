@@ -51,14 +51,13 @@ export async function GET() {
         admin
           .from("profiles")
           .select(
-            "id, email, full_name, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, role, ai_requests_used, created_at"
+            "id, user_code, email, full_name, country, age, gender, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, role, ai_requests_used, created_at"
           )
           .order("created_at", { ascending: false }),
         admin.from("promo_codes").select("*").order("created_at", { ascending: false }),
         admin.from("app_settings").select("*").eq("id", "global").maybeSingle(),
       ]);
 
-    // تحويل تلقائي لأي مستخدم انتهت مدة اشتراكه إلى free عند قراءة اللوحة
     const users = await Promise.all(
       (usersRaw || []).map(async (u: any) => {
         if (isPlanExpired(u.plan, u.plan_expires_at, u.plan_billing_cycle)) {
@@ -105,7 +104,6 @@ export async function POST(req: Request) {
     const body = await req.json();
     const action: string = body?.action || "update_plan";
 
-    // 1. حظر أو إيقاف مؤقت أو فك الحظر
     if (action === "moderate_user") {
       const targetId = String(body?.userId || "");
       const status = body?.accountStatus as "active" | "suspended" | "banned";
@@ -135,7 +133,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // 2. مسح حساب مستخدم نهائياً
     if (action === "delete_user") {
       const targetId = String(body?.userId || "");
       if (!targetId) return NextResponse.json({ error: "userId مطلوب" }, { status: 400 });
@@ -151,19 +148,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // 3. تغيير دور المستخدم (user / admin)
-    if (action === "update_role") {
-      const targetId = String(body?.userId || "");
-      const role = body?.role === "admin" ? "admin" : "user";
-      if (targetId === adminUser.id && role !== "admin") {
-        return NextResponse.json({ error: "لا يمكنك سحب صلاحية الأدمن من حسابك." }, { status: 400 });
-      }
-      const { error } = await admin.from("profiles").update({ role }).eq("id", targetId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ ok: true });
-    }
-
-    // 4. تحديث الاشتراك أو قبول/رفض طلب ترقية (free / monthly / yearly / lifetime)
     const paymentId: string | undefined = body?.paymentId;
     const userId: string | undefined = body?.userId;
     const status: "approved" | "rejected" = body?.status || "approved";
