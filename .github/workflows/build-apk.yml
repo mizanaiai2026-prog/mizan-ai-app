@@ -25,10 +25,8 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Install dependencies & Native Android Plugins
-        run: |
-          npm install --legacy-peer-deps
-          npm install @capacitor/local-notifications capacitor-native-biometric --legacy-peer-deps
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
 
       - name: Prepare Android project
         run: |
@@ -37,7 +35,13 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Add AdMob ID & Notification/Biometric Permissions to AndroidManifest
+      - name: Generate Android App Icons
+        run: |
+          if [ -f "assets/icon.png" ]; then
+            npx --yes @capacitor/assets generate --android --iconBackgroundColor "#14191F" --iconBackgroundColorDark "#14191F" || true
+          fi
+
+      - name: Add AdMob ID & Permissions to AndroidManifest
         run: |
           node -e '
             const fs = require("fs");
