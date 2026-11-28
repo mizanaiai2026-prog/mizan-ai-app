@@ -11,8 +11,8 @@
     "cap:open": "npx cap open android"
   },
   "dependencies": {
-    "@capacitor-community/admob": "^6.0.0",
-    "@capacitor/android": "^6.1.2",
+    "@capacitor-community/admob": "^6.2.0",
+    "@capacitor/android": "^6.2.4",
     "@capacitor/core": "^6.1.2",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.46.1",
