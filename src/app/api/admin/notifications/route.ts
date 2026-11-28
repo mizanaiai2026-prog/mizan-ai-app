@@ -44,13 +44,17 @@ export async function POST(req: Request) {
     const title = String(body?.title || "").trim();
     const message = String(body?.message || "").trim();
     const type = ["notification", "offer", "ad"].includes(body?.type) ? body.type : "notification";
+    const display_style = body?.display_style === "popup" ? "popup" : "banner";
     const target_scope = ["all", "free", "plus", "user"].includes(body?.target_scope) ? body.target_scope : "all";
     const targetIdentifier = String(body?.targetIdentifier || "").trim();
     const promo_code = String(body?.promo_code || "").trim().toUpperCase();
+    const image_url = String(body?.image_url || "").trim();
+    const cta_label = String(body?.cta_label || "").trim();
+    const cta_url = String(body?.cta_url || "").trim();
     const action_tab = String(body?.action_tab || "").trim();
 
-    if (!title || !message) {
-      return NextResponse.json({ error: "أدخل عنوان ونص الإشعار أو العرض." }, { status: 400 });
+    if (!title && !image_url) {
+      return NextResponse.json({ error: "أدخل عنوان الإشعار أو ارفع صورة التصميم." }, { status: 400 });
     }
 
     let target_user_id: string | null = null;
@@ -71,12 +75,16 @@ export async function POST(req: Request) {
     }
 
     const { error } = await auth.admin.from("user_notifications").insert({
-      title,
+      title: title || "عرض خاص من ميزان AI",
       message,
       type,
+      display_style,
       target_scope,
       target_user_id,
       promo_code,
+      image_url,
+      cta_label,
+      cta_url,
       action_tab,
       is_active: true,
     });

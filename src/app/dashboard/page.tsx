@@ -55,6 +55,9 @@ import {
   Split,
   Megaphone,
   BarChart3,
+  Undo2,
+  Zap,
+  ExternalLink,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
@@ -150,6 +153,11 @@ function createZeroAppData(lang: Lang = "ar") {
     gameyas: [],
     challenges: [],
     trips: [],
+    quickPresets: [
+      { id: "qp1", label: lang === "en" ? "Coffee" : "قهوة", amount: 45, category: "ترفيه وقهوة" },
+      { id: "qp2", label: lang === "en" ? "Transport" : "مواصلات", amount: 35, category: "مواصلات" },
+      { id: "qp3", label: lang === "en" ? "Lunch" : "غدا", amount: 120, category: "أكل وشرب" },
+    ],
   };
 }
 
@@ -168,6 +176,9 @@ export default function DashboardPage() {
   const [adminNotifications, setAdminNotifications] = useState<any[]>([]);
   const [data, setData] = useState<any>(createZeroAppData("ar"));
   const [toast, setToast] = useState("");
+  const [undoSnapshot, setUndoSnapshot] = useState<any>(null);
+  const [touchStartY, setTouchStartY] = useState<number | null>(null);
+  const [refreshingPull, setRefreshingPull] = useState(false);
 
   // Modals
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -242,10 +253,39 @@ export default function DashboardPage() {
     }
   }, [isPlus, tab]);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, prevDataForUndo?: any) => {
     setToast(msg);
-    setTimeout(() => setToast(""), 3500);
+    if (prevDataForUndo) {
+      setUndoSnapshot(prevDataForUndo);
+    } else {
+      setUndoSnapshot(null);
+    }
+    setTimeout(() => {
+      setToast((curT) => (curT === msg ? "" : curT));
+      setUndoSnapshot((curU: any) => (curU === prevDataForUndo ? null : curU));
+    }, 4500);
   };
+
+  const handleUndoDelete = async () => {
+    if (!undoSnapshot) return;
+    const restored = undoSnapshot;
+    setUndoSnapshot(null);
+    setToast("");
+    await persistData(restored);
+    showToast(isAr ? "تم التراجع واسترجاع العنصر!" : "Restored!");
+  };
+
+  // Android Back Button & Browser History support
+  useEffect(() => {
+    const handlePop = () => {
+      if (showTxModal) { setShowTxModal(false); return; }
+      if (showWrapped) { setShowWrapped(false); return; }
+      if (sidebarOpen) { setSidebarOpen(false); return; }
+      if (tab !== "dashboard") { setTab("dashboard"); return; }
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [showTxModal, showWrapped, sidebarOpen, tab]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -407,6 +447,29 @@ export default function DashboardPage() {
     const dismissed = data?.settings?.dismissedNotifIds || [];
     return adminNotifications.filter((n) => !dismissed.includes(n.id));
   }, [adminNotifications, data?.settings?.dismissedNotifIds]);
+
+  const bannerNotifs = useMemo(() => visibleNotifs.filter((n) => n.display_style !== "popup"), [visibleNotifs]);
+  const activePopupNotif = useMemo(() => visibleNotifs.find((n) => n.display_style === "popup") || null, [visibleNotifs]);
+
+  async function logQuickPreset(preset: any) {
+    const amt = Number(preset.amount) || 0;
+    if (!amt) return;
+    const wId = data.wallets[0]?.id || "w_cash";
+    const newTx = {
+      id: `tx_${Date.now()}`,
+      type: "expense",
+      amount: amt,
+      currency: cur,
+      walletId: wId,
+      category: preset.category || "أخرى",
+      date: new Date().toISOString().split("T")[0],
+      notes: preset.label,
+    };
+    const wallets = data.wallets.map((w: any) => (w.id === wId ? { ...w, balance: Number(w.balance) - amt } : w));
+    await persistData({ ...data, wallets, transactions: [newTx, ...data.transactions] });
+    showToast(isAr ? `تم تسجيل ${preset.label} (${fmt(amt)})` : `Logged ${preset.label} (${fmt(amt)})`);
+    maybeShowInterstitialAd(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle, globalSettings?.ads_enabled_global ?? true);
+  }
 
   const dismissNotif = (id: string) => {
     const dismissed = [...(data?.settings?.dismissedNotifIds || []), id];
@@ -678,17 +741,56 @@ export default function DashboardPage() {
     );
   }
 
+  if (!loading && globalSettings?.force_update_enabled && profile?.role !== "admin") {
+    return (
+      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-blue-200 rounded-3xl p-6 text-center space-y-4 shadow-xl">
+          <Rocket className="w-10 h-10 text-blue-600 mx-auto" />
+          <h1 className="text-lg font-extrabold text-slate-900">يتوفر تحديث جديد ومهم لتطبيق ميزان AI</h1>
+          <p className="text-xs text-slate-600">يرجى تحديث التطبيق من Google Play للاستمرار والاستمتاع بأحدث الميزات والتحسينات.</p>
+          {globalSettings.force_update_url && (
+            <a href={globalSettings.force_update_url} target="_blank" rel="noreferrer" className="block w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
+              تحديث التطبيق الآن
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Skeleton Loading UI (Fast Native Feel)
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0F172A] text-white flex flex-col items-center justify-center gap-3">
-        <Sparkles className="w-8 h-8 text-blue-400 animate-pulse" />
-        <p className="text-sm font-bold">{isAr ? "جاري تحميل ميزان AI..." : "Loading Mizan AI..."}</p>
+      <div dir="rtl" className="min-h-screen bg-slate-50 p-4 sm:p-6 max-w-6xl mx-auto space-y-5 animate-pulse">
+        <div className="h-14 rounded-2xl bg-slate-200 w-full" />
+        <div className="h-28 rounded-2xl bg-slate-200 w-full" />
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-24 rounded-2xl bg-slate-200" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="h-44 rounded-2xl bg-slate-200" />
+          <div className="h-44 rounded-2xl bg-slate-200" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className={`min-h-screen flex ${bgPage} transition-colors duration-200`}>
+    <div
+      className={`min-h-screen flex ${bgPage} transition-colors duration-200`}
+      onTouchStart={(e) => { if (window.scrollY === 0) setTouchStartY(e.touches[0].clientY); }}
+      onTouchEnd={async (e) => {
+        if (touchStartY !== null && e.changedTouches[0].clientY - touchStartY > 90 && window.scrollY === 0) {
+          setRefreshingPull(true);
+          await loadAppState(true);
+          setRefreshingPull(false);
+          showToast(isAr ? "تم تحديث البيانات والأسعار" : "Refreshed!");
+        }
+        setTouchStartY(null);
+      }}
+    >
       {sidebarOpen && <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/50 z-40 lg:hidden" />}
 
       {/* Sidebar */}
@@ -756,9 +858,10 @@ export default function DashboardPage() {
 
         <main className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
           {/* Targeted Notifications, Offers & Ads from Admin */}
-          {visibleNotifs.length > 0 && (
+          {refreshingPull && <div className="text-center text-xs font-bold text-blue-600 py-1 animate-pulse">{isAr ? "جاري التحديث..." : "Refreshing..."}</div>}
+          {bannerNotifs.length > 0 && (
             <div className="space-y-2">
-              {visibleNotifs.map((n) => (
+              {bannerNotifs.map((n) => (
                 <div key={n.id} className={`p-3.5 rounded-2xl border flex items-start justify-between gap-3 text-xs ${n.type === "offer" ? "bg-amber-500/10 border-amber-500/30 text-amber-700" : n.type === "ad" ? "bg-purple-500/10 border-purple-500/30 text-purple-700" : "bg-blue-500/10 border-blue-500/30 text-blue-700"}`}>
                   <div className="flex items-start gap-2.5">
                     <Megaphone className="w-4 h-4 shrink-0 mt-0.5" />
@@ -829,6 +932,16 @@ export default function DashboardPage() {
                 <div className={`p-4 rounded-2xl border ${cardCls}`}><span className={`text-xs font-bold ${subText}`}>{isAr ? "مصاريف الشهر" : "Expenses"}</span><div className="text-xl font-extrabold mt-1 text-rose-500 money-val">{fmt(metrics.totalExpenses)}</div></div>
                 <div className={`p-4 rounded-2xl border ${cardCls}`}><span className={`text-xs font-bold ${subText}`}>{isAr ? "صافي الثروة" : "Net Worth"}</span><div className="text-xl font-extrabold mt-1 money-val">{fmt(metrics.netWorth)}</div></div>
                 <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0F172A] to-blue-900 text-white"><span className="text-xs font-bold text-blue-200">{isAr ? "الصحة المالية" : "Health"}</span><div className="text-2xl font-extrabold mt-1 text-emerald-300">{metrics.healthScore}/100</div></div>
+              </div>
+
+              {/* Quick 1-Tap Expense Presets */}
+              <div className={`p-4 rounded-2xl border flex flex-wrap items-center gap-2 ${cardCls}`}>
+                <span className="text-xs font-extrabold flex items-center gap-1 text-blue-600 me-1"><Zap className="w-3.5 h-3.5" /> {isAr ? "تسجيل سريع بضغطة:" : "Quick Tap:"}</span>
+                {(data.quickPresets || []).map((qp: any) => (
+                  <button key={qp.id} onClick={() => logQuickPreset(qp)} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition active:scale-95 ${isDark ? "bg-[#0B0F19] border-slate-700 hover:border-blue-500" : "bg-slate-50 border-slate-200 hover:bg-blue-50 hover:border-blue-300"}`}>
+                    {qp.label} • <span className="text-rose-500">{fmt(qp.amount)}</span>
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -943,7 +1056,7 @@ export default function DashboardPage() {
                       <div><p className="text-sm font-bold">{t.notes || catLabel(t.category)}</p><p className={`text-[11px] ${subText}`}>{catLabel(t.category)} • {t.date}</p></div>
                       <div className="flex items-center gap-3">
                         <span className={`text-sm font-extrabold money-val ${t.type === "income" ? "text-emerald-600" : "text-rose-500"}`}>{t.type === "income" ? "+" : "-"}{fmt(t.amount, t.currency)}</span>
-                        <button onClick={() => persistData({ ...data, transactions: data.transactions.filter((x: any) => x.id !== t.id) })} className="text-slate-400 hover:text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                        <button onClick={() => { const prev = data; persistData({ ...data, transactions: data.transactions.filter((x: any) => x.id !== t.id) }); showToast(isAr ? "تم حذف المعاملة" : "Transaction deleted", prev); }} className="text-slate-400 hover:text-rose-500"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     </div>
                   ))}
@@ -1454,7 +1567,10 @@ export default function DashboardPage() {
               <button type="button" onClick={() => setTxForm({ ...txForm, type: "expense" })} className={`py-2 rounded-xl text-xs font-bold ${txForm.type === "expense" ? "bg-rose-600 text-white" : "bg-slate-500/20"}`}>{isAr ? "مصروف" : "Expense"}</button>
               <button type="button" onClick={() => setTxForm({ ...txForm, type: "income" })} className={`py-2 rounded-xl text-xs font-bold ${txForm.type === "income" ? "bg-emerald-600 text-white" : "bg-slate-500/20"}`}>{isAr ? "دخل" : "Income"}</button>
             </div>
-            <input type="number" required value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+            <div className="space-y-1">
+              <input type="number" required value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`w-full px-3 py-2.5 rounded-xl border text-sm font-bold ${inputCls}`} />
+              {Number(txForm.amount) > 0 && <p className="text-[11px] font-bold text-blue-600 px-1">{fmt(Number(txForm.amount))}</p>}
+            </div>
             <select value={txForm.category} onChange={(e) => setTxForm({ ...txForm, category: e.target.value })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}>
               {(txForm.type === "income" ? INCOME_CATS : EXPENSE_CATS).map((c) => <option key={c.id} value={c.id}>{isAr ? c.id : c.en}</option>)}
             </select>
@@ -1464,7 +1580,84 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {toast && <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl">{toast}</div>}
+      {/* Floating Action Button (FAB) for Mobile One-Handed Add */}
+      <button
+        onClick={() => setShowTxModal(true)}
+        title={isAr ? "إضافة معاملة سريعة" : "Quick Add"}
+        className={`lg:hidden fixed bottom-20 ${isAr ? "left-4" : "right-4"} z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-2xl shadow-blue-600/40 flex items-center justify-center active:scale-95 transition`}
+      >
+        <Plus className="w-7 h-7" />
+      </button>
+
+      {/* Admin Floating Popup Notification / Offer / Ad Modal (Supports Design Image) */}
+      {activePopupNotif && !showOnboarding && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-3xl border overflow-hidden shadow-2xl ${cardCls}`}>
+            {activePopupNotif.image_url && (
+              <div className="relative">
+                <img src={activePopupNotif.image_url} alt={activePopupNotif.title} className="w-full max-h-64 object-cover" />
+                <button
+                  onClick={() => dismissNotif(activePopupNotif.id)}
+                  className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+            <div className="p-5 space-y-3.5">
+              {!activePopupNotif.image_url && (
+                <div className="flex justify-between items-center">
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 text-[11px] font-extrabold">
+                    {activePopupNotif.type === "offer" ? (isAr ? "عرض خاص" : "Special Offer") : activePopupNotif.type === "ad" ? (isAr ? "إعلان" : "Ad") : (isAr ? "إشعار هام" : "Notice")}
+                  </span>
+                  <button onClick={() => dismissNotif(activePopupNotif.id)}><X className="w-5 h-5 opacity-60" /></button>
+                </div>
+              )}
+              <h3 className="text-lg font-extrabold">{activePopupNotif.title}</h3>
+              {activePopupNotif.message && <p className={`text-xs leading-relaxed ${subText}`}>{activePopupNotif.message}</p>}
+              {activePopupNotif.promo_code && (
+                <div className={`p-3 rounded-xl flex items-center justify-between text-xs ${isDark ? "bg-[#0B0F19]" : "bg-amber-50 border border-amber-200"}`}>
+                  <span>{isAr ? "كود الخصم:" : "Promo Code:"} <strong className="font-mono text-amber-600 text-sm">{activePopupNotif.promo_code}</strong></span>
+                  <button onClick={() => { navigator.clipboard?.writeText(activePopupNotif.promo_code); showToast(isAr ? "تم نسخ الكود" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold">نسخ</button>
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                {(activePopupNotif.cta_label || activePopupNotif.action_tab || activePopupNotif.cta_url) && (
+                  <button
+                    onClick={() => {
+                      dismissNotif(activePopupNotif.id);
+                      if (activePopupNotif.cta_url) window.open(activePopupNotif.cta_url, "_blank");
+                      else if (activePopupNotif.action_tab) setTab(activePopupNotif.action_tab as TabId);
+                    }}
+                    className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                  >
+                    <span>{activePopupNotif.cta_label || (isAr ? "عرض التفاصيل" : "Open")}</span>
+                    {activePopupNotif.cta_url && <ExternalLink className="w-3.5 h-3.5" />}
+                  </button>
+                )}
+                <button
+                  onClick={() => dismissNotif(activePopupNotif.id)}
+                  className={`px-4 py-3 rounded-xl text-xs font-bold ${activePopupNotif.cta_label || activePopupNotif.action_tab || activePopupNotif.cta_url ? (isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600") : "flex-1 bg-slate-900 text-white"}`}
+                >
+                  {isAr ? "إغلاق" : "Close"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast with Undo Action */}
+      {toast && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-2xl flex items-center gap-3">
+          <span>{toast}</span>
+          {undoSnapshot && (
+            <button onClick={handleUndoDelete} className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold flex items-center gap-1">
+              <Undo2 className="w-3.5 h-3.5" /><span>{isAr ? "تراجع" : "Undo"}</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -25,6 +25,8 @@ import {
   Hash,
   Megaphone,
   Send,
+  Image as ImageIcon,
+  Layers,
 } from "lucide-react";
 import { normalizePlan } from "@/lib/plan-limits";
 
@@ -46,8 +48,14 @@ export default function AdminPage() {
     ads_enabled_global: true,
     ai_enabled_global: true,
     referrals_enabled: true,
+    referral_reward_days: 7,
     live_rates_enabled: true,
     allow_new_signups: true,
+    force_update_enabled: false,
+    force_update_url: "",
+    default_currency: "EGP",
+    privacy_policy_url: "",
+    terms_url: "",
     support_contact: "support@mizan-ai.app",
     min_app_version: "1.0.0",
   });
@@ -72,14 +80,19 @@ export default function AdminPage() {
   const [promoMaxUses, setPromoMaxUses] = useState("100");
   const [creatingPromo, setCreatingPromo] = useState(false);
 
-  // Broadcast Form (Notifications / Offers / Ads)
+  // Broadcast Form (Banner OR Floating Popup + Design Image)
   const [bcForm, setBcForm] = useState({
     title: "",
     message: "",
-    type: "notification",
+    type: "offer",
+    display_style: "popup",
     target_scope: "all",
     targetIdentifier: "",
     promo_code: "",
+    image_url: "",
+    cta_label: "",
+    cta_url: "",
+    action_tab: "",
   });
   const [sendingBc, setSendingBc] = useState(false);
 
@@ -102,7 +115,7 @@ export default function AdminPage() {
       setUsers(Array.isArray(data.users) ? data.users : []);
       setPromos(Array.isArray(data.promos) ? data.promos : []);
       setNotifications(Array.isArray(bcData.notifications) ? bcData.notifications : []);
-      if (data.settings) setSettings({ ...settings, ...data.settings });
+      if (data.settings) setSettings((prev: any) => ({ ...prev, ...data.settings }));
     } catch (err: any) {
       setError(err?.message || "حدث خطأ أثناء الاتصال بالسيرفر.");
     } finally {
@@ -113,6 +126,29 @@ export default function AdminPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  // Upload & compress design image to base64 data URL (no storage bucket needed)
+  function handleImageUpload(e: any) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 900;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        setBcForm((prev) => ({ ...prev, image_url: dataUrl }));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
 
   const demographics = useMemo(() => {
     const countries: Record<string, number> = {};
@@ -192,7 +228,7 @@ export default function AdminPage() {
 
   async function handleSendBroadcast(e: any) {
     e.preventDefault();
-    if (!bcForm.title.trim() || !bcForm.message.trim()) return;
+    if (!bcForm.title.trim() && !bcForm.image_url.trim()) return;
     setSendingBc(true);
     setError("");
     setNotice("");
@@ -207,7 +243,11 @@ export default function AdminPage() {
         setError(data?.error || "فشل الإرسال.");
         return;
       }
-      setBcForm({ title: "", message: "", type: "notification", target_scope: "all", targetIdentifier: "", promo_code: "" });
+      setBcForm({
+        title: "", message: "", type: "offer", display_style: "popup",
+        target_scope: "all", targetIdentifier: "", promo_code: "",
+        image_url: "", cta_label: "", cta_url: "", action_tab: "",
+      });
       setNotice("تم إرسال الإشعار / العرض بنجاح وسيظهر للمستهدفين فوراً!");
       await loadData();
     } finally {
@@ -421,22 +461,52 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* BROADCAST: NOTIFICATIONS, OFFERS & TARGETED ADS */}
+        {/* BROADCAST: BANNER OR FLOATING POPUP + DESIGN IMAGE */}
         {section === "broadcast" && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-extrabold text-slate-900">إرسال الإشعارات والعروض والإعلانات الموجهة</h2>
-              <p className="text-xs text-slate-500">أرسل إشعاراً أو عرضاً أو إعلاناً للجميع، أو لمشتركي Free/Plus فقط، أو لمستخدم محدد بالـ User ID</p>
+              <h2 className="text-xl font-extrabold text-slate-900">إرسال الإشعارات والعروض والإعلانات (شريط أو نافذة عائمة بصورة)</h2>
+              <p className="text-xs text-slate-500">اختر طريقة العرض (شريط علوي صغير أو إشعار عائم يظهر عند فتح التطبيق بتصميم صورة) واستهدف الجميع أو فئة أو مستخدم محدد</p>
             </div>
 
             <form onSubmit={handleSendBroadcast} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+              {/* Display Style Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setBcForm({ ...bcForm, display_style: "banner" })}
+                  className={`p-3.5 rounded-xl border text-right flex items-center gap-3 transition ${
+                    bcForm.display_style === "banner" ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <Megaphone className="w-5 h-5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-extrabold">شريط علوي صغير (Banner)</p>
+                    <p className="text-[11px] opacity-80">يظهر كشريط أنيق أعلى الصفحة الرئيسية</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBcForm({ ...bcForm, display_style: "popup" })}
+                  className={`p-3.5 rounded-xl border text-right flex items-center gap-3 transition ${
+                    bcForm.display_style === "popup" ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <Layers className="w-5 h-5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-extrabold">إشعار عائم عند فتح التطبيق (Popup)</p>
+                    <p className="text-[11px] opacity-80">نافذة عائمة جذابة تدعم صورة تصميم كاملة وزر إجراء</p>
+                  </div>
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">النوع</label>
                   <select value={bcForm.type} onChange={(e) => setBcForm({ ...bcForm, type: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold">
-                    <option value="notification">إشعار عام (Notification)</option>
-                    <option value="offer">عرض خاص / خصم (Offer)</option>
-                    <option value="ad">إعلان ترويجي (Ad)</option>
+                    <option value="notification">إشعار عام</option>
+                    <option value="offer">عرض خاص / خصم</option>
+                    <option value="ad">إعلان ترويجي</option>
                   </select>
                 </div>
                 <div>
@@ -445,7 +515,7 @@ export default function AdminPage() {
                     <option value="all">جميع المستخدمين</option>
                     <option value="free">مستخدمو Free فقط</option>
                     <option value="plus">مشتركو Plus فقط</option>
-                    <option value="user">مستخدم محدد (بالـ User ID أو الإيميل)</option>
+                    <option value="user">مستخدم محدد (User ID أو إيميل)</option>
                   </select>
                 </div>
                 {bcForm.target_scope === "user" ? (
@@ -463,12 +533,59 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input value={bcForm.title} onChange={(e) => setBcForm({ ...bcForm, title: e.target.value })} placeholder="عنوان الإشعار أو العرض..." className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
-                <input value={bcForm.message} onChange={(e) => setBcForm({ ...bcForm, message: e.target.value })} placeholder="تفاصيل الرسالة التي ستظهر للمستخدم..." className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                <input value={bcForm.message} onChange={(e) => setBcForm({ ...bcForm, message: e.target.value })} placeholder="نص الرسالة..." className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
               </div>
+
+              {/* Image Upload or URL + CTA */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">صورة التصميم (ارفع صورة من جهازك أو الصق رابط صورة)</label>
+                  <div className="flex gap-2">
+                    <input value={bcForm.image_url.startsWith("data:") ? "تم رفع صورة من الجهاز ✓" : bcForm.image_url} onChange={(e) => setBcForm({ ...bcForm, image_url: e.target.value })} placeholder="https://... أو اضغط رفع صورة" className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                    <label className="px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0">
+                      <ImageIcon className="w-4 h-4" />
+                      <span>رفع صورة</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                    </label>
+                    {bcForm.image_url && (
+                      <button type="button" onClick={() => setBcForm({ ...bcForm, image_url: "" })} className="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">مسح</button>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">نص زر الإجراء (اختياري)</label>
+                  <input value={bcForm.cta_label} onChange={(e) => setBcForm({ ...bcForm, cta_label: e.target.value })} placeholder="مثلاً: اشترك الآن" className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">الانتقال لصفحة داخل التطبيق عند الضغط</label>
+                  <select value={bcForm.action_tab} onChange={(e) => setBcForm({ ...bcForm, action_tab: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold">
+                    <option value="">بدون انتقال داخلي</option>
+                    <option value="plus">صفحة الترقية إلى Plus</option>
+                    <option value="copilot">المستشار الذكي AI</option>
+                    <option value="tools">الجمعيات والتحديات</option>
+                    <option value="savings">المدخرات والذهب والزكاة</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">أو رابط خارجي (اختياري)</label>
+                  <input value={bcForm.cta_url} onChange={(e) => setBcForm({ ...bcForm, cta_url: e.target.value })} placeholder="https://..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                </div>
+              </div>
+
+              {/* Live Preview of Uploaded Design Image */}
+              {bcForm.image_url && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 max-w-xs space-y-2">
+                  <p className="text-[11px] font-bold text-slate-500">معاينة صورة التصميم:</p>
+                  <img src={bcForm.image_url} alt="preview" className="w-full h-36 object-cover rounded-lg" />
+                </div>
+              )}
 
               <button disabled={sendingBc} className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-2">
                 <Send className="w-4 h-4" />
-                <span>{sendingBc ? "جاري الإرسال..." : "إرسال الآن"}</span>
+                <span>{sendingBc ? "جاري الإرسال..." : "إرسال ونشر الآن"}</span>
               </button>
             </form>
 
@@ -478,33 +595,24 @@ export default function AdminPage() {
               ) : (
                 notifications.map((n) => (
                   <div key={n.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${n.type === "offer" ? "bg-amber-100 text-amber-700" : n.type === "ad" ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"}`}>
-                          {n.type === "offer" ? "عرض" : n.type === "ad" ? "إعلان" : "إشعار"}
-                        </span>
-                        <span className="font-extrabold text-slate-900">{n.title}</span>
-                        <span className="text-slate-400">({n.target_scope})</span>
+                    <div className="flex items-center gap-3">
+                      {n.image_url && <img src={n.image_url} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${n.display_style === "popup" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-700"}`}>
+                            {n.display_style === "popup" ? "عائم Popup" : "شريط Banner"}
+                          </span>
+                          <span className="font-extrabold text-slate-900">{n.title}</span>
+                          <span className="text-slate-400">({n.target_scope})</span>
+                        </div>
+                        <p className="text-slate-600 mt-0.5">{n.message} {n.promo_code ? `• كود: ${n.promo_code}` : ""}</p>
                       </div>
-                      <p className="text-slate-600 mt-1">{n.message} {n.promo_code ? `• كود: ${n.promo_code}` : ""}</p>
                     </div>
                     <div className="flex gap-2">
-                      <button
-                        onClick={async () => {
-                          await fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id, is_active: !n.is_active }) });
-                          loadData();
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold"
-                      >
+                      <button onClick={async () => { await fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id, is_active: !n.is_active }) }); loadData(); }} className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold">
                         {n.is_active ? "إخفاء" : "إظهار"}
                       </button>
-                      <button
-                        onClick={async () => {
-                          await fetch("/api/admin/notifications", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id }) });
-                          loadData();
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-bold"
-                      >
+                      <button onClick={async () => { await fetch("/api/admin/notifications", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id }) }); loadData(); }} className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-bold">
                         حذف
                       </button>
                     </div>
@@ -623,34 +731,48 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* EXPANDED SYSTEM SETTINGS */}
+        {/* EXTENDED SYSTEM SETTINGS */}
         {section === "settings" && (
           <form onSubmit={handleSaveSettings} className="space-y-5 max-w-3xl">
             <h2 className="text-xl font-extrabold text-slate-900">إعدادات النظام والتحكم الشامل</h2>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div><label className="block text-xs text-slate-500 font-bold mb-1">السعر الشهري (ج.م)</label><input type="number" value={settings.plus_monthly_price} onChange={(e) => setSettings({ ...settings, plus_monthly_price: Number(e.target.value) })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" /></div>
               <div><label className="block text-xs text-slate-500 font-bold mb-1">السعر السنوي (ج.م)</label><input type="number" value={settings.plus_yearly_price} onChange={(e) => setSettings({ ...settings, plus_yearly_price: Number(e.target.value) })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" /></div>
               <div><label className="block text-xs text-slate-500 font-bold mb-1">سعر مدى الحياة (ج.م)</label><input type="number" value={settings.plus_lifetime_price} onChange={(e) => setSettings({ ...settings, plus_lifetime_price: Number(e.target.value) })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" /></div>
             </div>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+              <h3 className="text-sm font-extrabold">التحكم في الميزات والتحديثات</h3>
               {[
                 { key: "ads_enabled_global", label: "تفعيل إعلانات Google AdMob للنسخة المجانية" },
                 { key: "ai_enabled_global", label: "تفعيل خدمات الذكاء الاصطناعي (Gemini AI)" },
-                { key: "referrals_enabled", label: "تفعيل نظام الدعوات (7 أيام Plus مجاناً)" },
+                { key: "referrals_enabled", label: "تفعيل نظام الدعوات (Referral System)" },
                 { key: "live_rates_enabled", label: "تفعيل شريط أسعار الذهب والعملات التلقائي" },
                 { key: "allow_new_signups", label: "السماح بإنشاء حسابات جديدة" },
+                { key: "force_update_enabled", label: "إجبار تحديث التطبيق (Force Update عبر Google Play)" },
               ].map((item) => (
                 <label key={item.key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
                   <span className="text-xs font-bold">{item.label}</span>
                   <input type="checkbox" checked={Boolean(settings[item.key])} onChange={(e) => setSettings({ ...settings, [item.key]: e.target.checked })} className="w-4 h-4 accent-blue-600" />
                 </label>
               ))}
+
               <label className="flex items-center justify-between p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer">
                 <span className="text-xs font-bold text-rose-700">تفعيل وضع الصيانة (إيقاف التطبيق للعملاء)</span>
                 <input type="checkbox" checked={Boolean(settings.maintenance_mode)} onChange={(e) => setSettings({ ...settings, maintenance_mode: e.target.checked })} className="w-4 h-4 accent-rose-600" />
               </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div><label className="block text-xs text-slate-500 font-bold mb-1">أيام Plus المجانية لمكافأة الدعوة</label><input type="number" min="1" value={settings.referral_reward_days || 7} onChange={(e) => setSettings({ ...settings, referral_reward_days: Number(e.target.value) })} className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" /></div>
+                <div><label className="block text-xs text-slate-500 font-bold mb-1">رابط تحديث التطبيق (Google Play URL)</label><input value={settings.force_update_url || ""} onChange={(e) => setSettings({ ...settings, force_update_url: e.target.value })} placeholder="https://play.google.com/store/apps/details?id=..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" /></div>
+                <div><label className="block text-xs text-slate-500 font-bold mb-1">رابط سياسة الخصوصية (لجوجل بلاي)</label><input value={settings.privacy_policy_url || ""} onChange={(e) => setSettings({ ...settings, privacy_policy_url: e.target.value })} placeholder="https://..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" /></div>
+                <div><label className="block text-xs text-slate-500 font-bold mb-1">رابط الشروط والأحكام</label><input value={settings.terms_url || ""} onChange={(e) => setSettings({ ...settings, terms_url: e.target.value })} placeholder="https://..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" /></div>
+              </div>
+
               <input value={settings.announcement_text || ""} onChange={(e) => setSettings({ ...settings, announcement_text: e.target.value })} placeholder="شريط إعلان عام ثابت في أعلى التطبيق..." className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
             </div>
+
             <button type="submit" disabled={savingSettings} className="px-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-xs">{savingSettings ? "جاري الحفظ..." : "حفظ الإعدادات"}</button>
           </form>
         )}
