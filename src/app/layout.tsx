@@ -4,13 +4,18 @@ import "./globals.css";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
-  weight: ["400", "600", "700", "800"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-cairo",
 });
 
 export const metadata: Metadata = {
-  title: "ميزان AI | الإدارة المالية الذكية",
-  description: "تطبيق ميزان AI لإدارة المصاريف والأهداف والميزانية بالذكاء الاصطناعي",
-  manifest: "/manifest.json",
+  title: "ميزان AI | Mizan AI",
+  description: "تطبيق الإدارة المالية الذكية بالذكاء الاصطناعي",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "ميزان AI",
+  },
 };
 
 export const viewport: Viewport = {
@@ -18,8 +23,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#0B0F19",
   viewportFit: "cover",
+  themeColor: "#0B0F19",
 };
 
 export default function RootLayout({
@@ -28,8 +33,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className="dark">
-      <body className={`${cairo.className} bg-[#0B0F19] text-slate-100 antialiased`}>
+    <html lang="ar" dir="rtl" className={cairo.variable}>
+      <body className="font-sans antialiased selection:bg-blue-600 selection:text-white">
         {children}
       </body>
     </html>
