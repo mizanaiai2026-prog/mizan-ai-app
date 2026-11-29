@@ -1097,7 +1097,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="text-start min-w-0">
                   <p className={`text-[11px] font-medium leading-none ${muted}`}>
-                    {isAr ? "أهلاً بك في ميزان" : "Welcome to Mizan"}
+                    {isAr ? "صباح الخير" : "Good morning"}
                   </p>
                   <div className="flex items-center gap-1.5 mt-1">
                     <h1 className="text-base font-display font-extrabold leading-none truncate">{firstName}</h1>
@@ -1275,7 +1275,7 @@ export default function DashboardPage() {
               {/* Smart Personalized Financial Advice Card (Dynamic from Real User Data) */}
               {(() => {
                 const topEntry = Object.entries(metrics.expByCat || {}).sort((a: any, b: any) => b[1] - a[1])[0];
-                let tipTitle = isAr ? "نصيحة ميزان لك اليوم" : "Mizan Smart Tip";
+                let tipTitle = isAr ? "خطوة أهدى النهارده" : "A calmer next step";
                 let tipText = isAr
                   ? "ابدأ بتسجيل مصاريفك اليومية بانتظام حتى يتمكن ميزان من تحليل عاداتك واقتراح خطة توفير مخصصة لك."
                   : "Start logging your daily expenses so Mizan can analyze your habits and build a custom savings plan.";
