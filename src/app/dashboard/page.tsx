@@ -93,6 +93,7 @@ import { initAdsForUser, maybeShowInterstitialAd } from "@/lib/admob";
 import { requestAndScheduleReminders, syncHomeWidgetData, fireDeviceNotification } from "@/lib/native-features";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { MotionIntro } from "@/components/MotionIntro";
+import { MizanLogo } from "@/components/MizanLogo";
 import { registerDeviceBiometric, verifyDeviceBiometric, hasRegisteredBiometric } from "@/lib/biometric";
 
 type Lang = "ar" | "en";
@@ -893,28 +894,43 @@ export default function DashboardPage() {
           )}
 
           {data.settings.appPin && (
-            <div className="space-y-3 pt-2 border-t border-white/10">
-              <input
-                type="password"
-                inputMode="numeric"
-                value={pinAttempt}
-                onChange={(e) => setPinAttempt(e.target.value)}
-                placeholder={isAr ? "أو أدخل رمز PIN" : "Or enter PIN"}
-                className="w-full px-4 py-3 rounded-2xl bg-[#0D1117] border border-white/10 text-center text-lg tracking-[0.35em]"
-              />
-              <button
-                onClick={() => {
-                  if (pinAttempt === data.settings.appPin) {
-                    setIsLocked(false);
-                    setPinAttempt("");
-                  } else {
-                    showToast(isAr ? "رمز PIN غير صحيح" : "Incorrect PIN");
-                  }
-                }}
-                className="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs active:scale-95 transition"
-              >
-                {isAr ? "فتح بالرمز" : "Unlock with PIN"}
-              </button>
+            <div className="space-y-4 pt-2 border-t border-white/10">
+              <div className="flex justify-center gap-2.5 py-1">
+                {[0, 1, 2, 3].map((dot) => (
+                  <span key={dot} className={`w-3 h-3 rounded-full transition ${pinAttempt.length > dot ? "bg-[#10B981]" : "bg-white/15"}`} />
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-400">{isAr ? "أدخل رمز PIN" : "Enter PIN"}</p>
+              <div className="grid grid-cols-3 gap-2.5 max-w-[240px] mx-auto" dir="ltr">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k, i) =>
+                  k === "" ? (
+                    <div key={i} />
+                  ) : (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        if (k === "⌫") {
+                          setPinAttempt((p) => p.slice(0, -1));
+                        } else {
+                          const next = (pinAttempt + k).slice(0, Math.max(4, data.settings.appPin.length));
+                          setPinAttempt(next);
+                          if (next === data.settings.appPin) {
+                            setIsLocked(false);
+                            setPinAttempt("");
+                          } else if (next.length >= data.settings.appPin.length) {
+                            showToast(isAr ? "رمز PIN غير صحيح" : "Incorrect PIN");
+                            setTimeout(() => setPinAttempt(""), 250);
+                          }
+                        }
+                      }}
+                      className="h-12 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-white font-semibold text-lg active:scale-90 transition"
+                    >
+                      {k}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1034,6 +1050,7 @@ export default function DashboardPage() {
         <MotionIntro
           userName={profile?.full_name}
           isAr={isAr}
+          isDark={isDark}
           onDone={() => setShowIntro(false)}
         />
       )}
@@ -1284,6 +1301,44 @@ export default function DashboardPage() {
                     <div className="space-y-0.5">
                       <h3 className="text-xs font-display font-extrabold">{tipTitle}</h3>
                       <p className={`text-[11px] leading-relaxed ${muted}`}>{tipText}</p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Weekly Emerald Bar Chart (الأسبوع في أرقام — Brand Guidelines & 2.pdf) */}
+              {(() => {
+                const days = Array.from({ length: 7 }).map((_, idx) => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (6 - idx));
+                  const key = d.toISOString().slice(0, 10);
+                  const sum = (data.transactions || [])
+                    .filter((t: any) => t.type === "expense" && t.date === key)
+                    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+                  const letter = ["S", "M", "T", "W", "T", "F", "S"][d.getDay()];
+                  return { letter, sum };
+                });
+                const weekTotal = days.reduce((s, d) => s + d.sum, 0);
+                const maxVal = Math.max(1, ...days.map((d) => d.sum));
+                return (
+                  <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold">{isAr ? "الأسبوع في أرقام" : "This Week"}</h3>
+                      <span className="text-xs font-semibold money-val">{fmt(weekTotal)}</span>
+                    </div>
+                    <div className="h-24 flex items-end justify-between gap-2 pt-2" dir="ltr">
+                      {days.map((d, i) => {
+                        const pct = d.sum > 0 ? Math.max(16, Math.round((d.sum / maxVal) * 100)) : 12;
+                        return (
+                          <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                            <div
+                              className={`w-full rounded-t-lg transition-all ${d.sum > 0 ? "bg-[#10B981]" : isDark ? "bg-white/10" : "bg-slate-200"}`}
+                              style={{ height: `${pct}%` }}
+                            />
+                            <span className={`text-[10px] font-medium ${muted}`}>{d.letter}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -1763,7 +1818,7 @@ export default function DashboardPage() {
                     <option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option>
                   </select>
                 </div>
-                <button className="w-full py-3 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{isAr ? "إضافة المحفظة" : "Add Wallet"}</button>
+                <button className="w-full py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold">{isAr ? "إضافة المحفظة" : "Add Wallet"}</button>
               </form>
               <form onSubmit={(e) => { e.preventDefault(); const amt = Number(transferForm.amount); if (!amt || transferForm.fromId === transferForm.toId) return; const wallets = data.wallets.map((w: any) => w.id === transferForm.fromId ? { ...w, balance: Number(w.balance) - amt } : w.id === transferForm.toId ? { ...w, balance: Number(w.balance) + amt } : w); persistData({ ...data, wallets }); setTransferForm({ ...transferForm, amount: "" }); showToast(isAr ? "تم التحويل" : "Transferred"); }} className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
                 <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Repeat className="w-4 h-4" /> {isAr ? "تحويل داخلي" : "Internal Transfer"}</h3>
@@ -1790,7 +1845,7 @@ export default function DashboardPage() {
                   <input type="number" value={splitForm.total} onChange={(e) => setSplitForm({ ...splitForm, total: e.target.value })} placeholder={isAr ? "الإجمالي" : "Total"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
                   <input value={splitForm.friends} onChange={(e) => setSplitForm({ ...splitForm, friends: e.target.value })} placeholder={isAr ? "أحمد, كريم" : "Friends"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
                 </div>
-                <button className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">{isAr ? "قسّم وسجّل" : "Split"}</button>
+                <button className="w-full py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold">{isAr ? "قسّم وسجّل" : "Split"}</button>
               </form>
               <form onSubmit={(e) => { e.preventDefault(); if (!debtForm.person || !Number(debtForm.totalAmount)) return; persistData({ ...data, debts: [{ id: `d_${Date.now()}`, ...debtForm, totalAmount: Number(debtForm.totalAmount), paidAmount: 0 }, ...data.debts] }); setDebtForm({ ...debtForm, person: "", totalAmount: "", notes: "" }); }} className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}>
                 <h3 className="text-xs font-extrabold">{isAr ? "تسجيل دين أو مستحق" : "Add Debt"}</h3>
@@ -1881,7 +1936,7 @@ export default function DashboardPage() {
                 <form onSubmit={(e) => { e.preventDefault(); if (!goalForm.name || !Number(goalForm.targetAmount)) return; persistData({ ...data, goals: [...data.goals, { id: `g_${Date.now()}`, name: goalForm.name, targetAmount: Number(goalForm.targetAmount), savedAmount: Number(goalForm.savedAmount) || 0 }] }); setGoalForm({ name: "", targetAmount: "", savedAmount: "0" }); }} className="flex gap-2">
                   <input value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} placeholder={isAr ? "الهدف" : "Goal"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
                   <input type="number" value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} placeholder={isAr ? "المستهدف" : "Target"} className={`w-24 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+</button>
+                  <button className="px-3 py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold">+</button>
                 </form>
                 {data.goals.map((g: any) => (<div key={g.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{g.name}</span><strong className="money-val">{fmt(g.savedAmount)} / {fmt(g.targetAmount)}</strong></div>))}
               </div>
@@ -1919,7 +1974,7 @@ export default function DashboardPage() {
                 {(data.challenges || []).map((ch: any) => (
                   <div key={ch.id} className="flex justify-between items-center text-xs pt-2 border-t border-slate-500/10">
                     <span>{ch.title} ({ch.doneDays}/{ch.targetDays})</span>
-                    <button onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: Math.min(x.targetDays, x.doneDays + 1) } : x) })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">{isAr ? "+1 يوم" : "+1 Day"}</button>
+                    <button onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: Math.min(x.targetDays, x.doneDays + 1) } : x) })} className="px-2.5 py-1 rounded-lg bg-[#10B981] text-[#0D1117] font-bold">{isAr ? "+1 يوم" : "+1 Day"}</button>
                   </div>
                 ))}
               </div>
@@ -2072,7 +2127,7 @@ export default function DashboardPage() {
                   <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "لديك كود خصم أو تفعيل؟" : "Have a Promo Code?"}</p>
                   <div className="flex gap-2">
                     <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                    <button disabled={promoBusy} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                    <button disabled={promoBusy} className="px-5 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                   </div>
                   {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
                 </form>
@@ -2218,7 +2273,7 @@ export default function DashboardPage() {
 
                       <div className={`p-3 rounded-xl flex justify-between items-center text-xs ${isDark ? "bg-white/5" : "bg-slate-100"}`}>
                         <span>{isAr ? "كود دعوتك:" : "Your Code:"} <strong className="font-mono text-emerald-500">{profile?.referral_code || profile?.user_code}</strong></span>
-                        <button onClick={() => { navigator.clipboard?.writeText(profile?.referral_code || profile?.user_code || ""); showToast(isAr ? "تم نسخ كود الدعوة" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">{isAr ? "نسخ" : "Copy"}</button>
+                        <button onClick={() => { navigator.clipboard?.writeText(profile?.referral_code || profile?.user_code || ""); showToast(isAr ? "تم نسخ كود الدعوة" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-[#10B981] text-[#0D1117] font-bold">{isAr ? "نسخ" : "Copy"}</button>
                       </div>
 
                       {!profile?.referred_by ? (
@@ -2287,7 +2342,7 @@ export default function DashboardPage() {
                     <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "كود خصم أو تفعيل من الإدارة" : "Admin Promo Code"}</p>
                     <div className="flex gap-2">
                       <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                      <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+                      <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
                     </div>
                     {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
                   </form>
@@ -2341,7 +2396,7 @@ export default function DashboardPage() {
                       const msg = await requestAndScheduleReminders(data.installments, data.subscriptions, isAr);
                       showToast(msg);
                     }}
-                    className="w-full py-3 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold"
+                    className="w-full py-3 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold"
                   >
                     {isAr ? "حفظ وتجربة الإشعارات الآن" : "Save & Test Notifications"}
                   </button>
@@ -2378,7 +2433,7 @@ export default function DashboardPage() {
                           showToast(res.error || "تعذر تفعيل البصمة");
                         }
                       }}
-                      className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition"
+                      className="w-full py-3 rounded-xl bg-[#10B981] hover:opacity-95 text-[#0D1117] text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition"
                     >
                       <Fingerprint className="w-4 h-4" />
                       <span>{hasRegisteredBiometric() ? (isAr ? "إعادة تسجيل بصمة الجهاز ✓" : "Re-register Biometrics ✓") : (isAr ? "تسجيل وتفعيل بصمة الجهاز الآن" : "Register Device Biometrics")}</span>
@@ -2406,7 +2461,7 @@ export default function DashboardPage() {
                   <h3 className="text-sm font-display font-extrabold">{isAr ? "إدارة بياناتك والنسخ الاحتياطي" : "Data & Backup Management"}</h3>
                   <div className="grid grid-cols-2 gap-2.5">
                     <button onClick={exportProPDF} className="py-3 rounded-xl bg-[#14191F] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"><FileText className="w-4 h-4 text-[#E5C07B]" /> {isAr ? "تقرير PDF" : "Pro PDF"}</button>
-                    <button onClick={exportCSV} className="py-3 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"><Download className="w-4 h-4" /> {isAr ? "تصدير CSV" : "Export CSV"}</button>
+                    <button onClick={exportCSV} className="py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold flex items-center justify-center gap-1.5"><Download className="w-4 h-4" /> {isAr ? "تصدير CSV" : "Export CSV"}</button>
                   </div>
                   <div className="pt-3 border-t border-slate-500/10 space-y-2">
                     <p className={`text-[11px] ${muted}`}>{isAr ? "يمكنك مسح وتصفير جميع المعاملات والمحافظ والديون مع الإبقاء على حسابك واشتراكك." : "Reset all financial records to zero while keeping your account & plan."}</p>
@@ -2490,7 +2545,7 @@ export default function DashboardPage() {
                     </a>
                   )}
                   {globalSettings?.terms_url && (
-                    <a href={globalSettings.terms_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-1.5">
+                    <a href={globalSettings.terms_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] font-bold flex items-center gap-1.5">
                       <span>{isAr ? "الشروط والأحكام" : "Terms URL"}</span><ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
@@ -2502,14 +2557,8 @@ export default function DashboardPage() {
           {/* ==================== ABOUT: APP LOGO, VERSION & DIRECT SUPPORT ==================== */}
           {view === "about" && (
             <div className={`p-6 rounded-[28px] border text-center space-y-5 ${surface}`}>
-              {/* Official Mizan Geometric Logo */}
-              <div className="w-20 h-20 rounded-[24px] bg-[#14191F] border border-[#E5C07B]/35 mx-auto flex items-center justify-center shadow-xl">
-                <svg width="44" height="44" viewBox="0 0 64 64" fill="none">
-                  <path d="M14 22L32 14L50 22" stroke="#10B981" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M16 48V24L32 36L48 24V48" stroke="#F5F5F0" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <circle cx="32" cy="14" r="3.8" fill="#E5C07B" />
-                </svg>
-              </div>
+              {/* Official Mizan Brand Logo */}
+              <div className="flex justify-center pt-2"><MizanLogo variant="stacked" size="lg" isDark={isDark} isAr={isAr} /></div>
 
               <div>
                 <h3 className="text-xl font-display font-extrabold">{isAr ? "تطبيق ميزان AI" : "Mizan AI App"}</h3>
@@ -2535,7 +2584,7 @@ export default function DashboardPage() {
                       href={`https://wa.me/${globalSettings.support_whatsapp.replace(/\D/g, "")}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <MessageCircle className="w-4 h-4" />
                       <span>{isAr ? "تواصل عبر واتساب" : "WhatsApp Support"}</span>
@@ -2550,7 +2599,7 @@ export default function DashboardPage() {
                   if (globalSettings?.force_update_url) window.open(globalSettings.force_update_url, "_blank");
                   else showToast(isAr ? "أنت تستخدم أحدث إصدار من ميزان AI ✓" : "You are on the latest version ✓");
                 }}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold active:scale-95 transition"
+                className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold active:scale-95 transition"
               >
                 {isAr ? "التحقق من وجود تحديثات" : "Check for Updates"}
               </button>
@@ -2596,7 +2645,7 @@ export default function DashboardPage() {
               <form onSubmit={async (e) => { e.preventDefault(); const amt = Number(txForm.amount); if (!amt || amt <= 0) return; const wId = txForm.walletId || data.wallets[0]?.id || "w_cash"; const newTx = { id: `tx_${Date.now()}`, type: txForm.type, amount: amt, currency: cur, walletId: wId, category: txForm.category, date: new Date().toISOString().split("T")[0], notes: txForm.notes || catInfo(txForm.category).label }; const wallets = data.wallets.map((w: any) => w.id === wId ? { ...w, balance: Number(w.balance) + (newTx.type === "income" ? amt : -amt) } : w); await persistData({ ...data, wallets, transactions: [newTx, ...data.transactions] }); setTxForm({ ...txForm, amount: "", notes: "" }); setShowAddSheet(false); showToast(isAr ? "تمت الإضافة بنجاح" : "Saved!"); maybeShowInterstitialAd(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle, globalSettings?.ads_enabled_global ?? true); }} className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setTxForm({ ...txForm, type: "expense" })} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 ${txForm.type === "expense" ? "bg-rose-600 text-white" : "bg-slate-500/15"}`}><ArrowUpRight className="w-4 h-4" /> {isAr ? "مصروف" : "Expense"}</button>
-                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "income" })} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 ${txForm.type === "income" ? "bg-emerald-600 text-white" : "bg-slate-500/15"}`}><ArrowDownLeft className="w-4 h-4" /> {isAr ? "دخل" : "Income"}</button>
+                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "income" })} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 ${txForm.type === "income" ? "bg-[#10B981] text-[#0D1117]" : "bg-slate-500/15"}`}><ArrowDownLeft className="w-4 h-4" /> {isAr ? "دخل" : "Income"}</button>
                 </div>
                 <input type="number" inputMode="decimal" required value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder={isAr ? "المبلغ (0)" : "Amount"} className={`w-full px-4 py-3.5 rounded-2xl border text-xl font-extrabold text-center ${inputCls}`} />
                 <select value={txForm.category} onChange={(e) => setTxForm({ ...txForm, category: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold ${inputCls}`}>
@@ -2741,7 +2790,7 @@ export default function DashboardPage() {
                   setSavingConsent(false);
                 }
               }}
-              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-display font-extrabold active:scale-95 transition"
+              className="w-full py-3.5 rounded-2xl bg-[#10B981] hover:opacity-95 disabled:opacity-40 text-[#0D1117] text-xs font-display font-extrabold active:scale-95 transition"
             >
               {savingConsent ? "..." : isAr ? "موافقة والمتابعة للتطبيق" : "Agree & Continue"}
             </button>

@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MizanLogo } from "./MizanLogo";
 
 interface MotionIntroProps {
   userName?: string;
   isAr?: boolean;
+  isDark?: boolean;
   onDone: () => void;
 }
 
-export function MotionIntro({ userName, isAr = true, onDone }: MotionIntroProps) {
+export function MotionIntro({
+  userName,
+  isAr = true,
+  isDark = true,
+  onDone,
+}: MotionIntroProps) {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setExiting(true), 1750);
-    const t2 = setTimeout(() => onDone(), 2150);
+    const t1 = setTimeout(() => setExiting(true), 1550);
+    const t2 = setTimeout(() => onDone(), 1900);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -25,57 +32,35 @@ export function MotionIntro({ userName, isAr = true, onDone }: MotionIntroProps)
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className={`fixed inset-0 z-[100] bg-[#0A0A0C] text-white flex flex-col items-center justify-center p-6 ${
-        exiting ? "animate-intro-exit pointer-events-none" : ""
-      }`}
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between py-16 px-6 ${
+        isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]"
+      } ${exiting ? "animate-intro-exit pointer-events-none" : ""}`}
     >
-      {/* Subtle Ambient Glow */}
-      <div className="absolute w-64 h-64 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+      <div />
 
-      {/* Custom Geometric Mizan Scale Emblem */}
-      <div className="relative animate-logo-pop">
-        <div className="w-24 h-24 rounded-[28px] bg-[#141417] border border-white/10 shadow-2xl flex items-center justify-center">
-          <svg width="52" height="52" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            {/* Balance Beam */}
-            <path
-              d="M14 22L32 14L50 22"
-              stroke="#10B981"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="animate-draw-beam"
-            />
-            {/* Geometric M Pillars */}
-            <path
-              d="M16 48V24L32 36L48 24V48"
-              stroke="#F5F5F0"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="animate-draw-beam"
-            />
-            {/* Center Gold Pivot Dot */}
-            <circle cx="32" cy="14" r="3.5" fill="#E5C07B" />
-          </svg>
+      <div className="flex flex-col items-center text-center space-y-5">
+        <div className="animate-logo-pop">
+          <MizanLogo variant="horizontal" size="lg" isDark={isDark} isAr={isAr} />
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-semibold animate-text-reveal">
+            {first
+              ? isAr
+                ? `أهلاً برجوعك يا ${first}`
+                : `Welcome back, ${first}`
+              : isAr
+              ? "أهلاً بك في ميزان"
+              : "Welcome to Mizan"}
+          </h2>
+          <p className={`text-xs animate-text-reveal-delay ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+            {isAr ? "فلوسك أوضح. قراراتك أهدى." : "Clearer money. Calmer decisions."}
+          </p>
         </div>
       </div>
 
-      {/* Brand Wordmark */}
-      <div className="mt-6 text-center space-y-1.5">
-        <h1 className="text-2xl font-bold tracking-tight animate-text-reveal">
-          {isAr ? "ميزان" : "Mizan"}
-          <span className="text-emerald-400 font-medium ms-1 text-base">AI</span>
-        </h1>
-        <p className="text-xs text-zinc-400 font-medium animate-text-reveal-delay">
-          {first
-            ? isAr
-              ? `أهلاً بعودتك يا ${first}`
-              : `Welcome back, ${first}`
-            : isAr
-            ? "توازنك المالي يبدأ من هنا"
-            : "Your financial balance starts here"}
-        </p>
-      </div>
+      <p className={`text-[11px] font-medium animate-text-reveal-delay ${isDark ? "text-slate-500" : "text-slate-400"}`}>
+        {isAr ? "توازن واضح" : "Clear Balance"}
+      </p>
     </div>
   );
 }

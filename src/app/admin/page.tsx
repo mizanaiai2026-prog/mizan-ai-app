@@ -30,8 +30,11 @@ import {
   Download,
   Rocket,
   TrendingUp,
+  X,
+  Bell,
 } from "lucide-react";
 import { normalizePlan } from "@/lib/plan-limits";
+import { MizanLogo } from "@/components/MizanLogo";
 
 type AdminSection = "overview" | "features" | "analytics" | "users" | "payments" | "promos" | "broadcast" | "settings";
 
@@ -87,6 +90,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [filterPlan, setFilterPlan] = useState("all");
   const [modModal, setModModal] = useState<any>(null);
+  const [drawerUser, setDrawerUser] = useState<any>(null);
   const [modReason, setModReason] = useState("");
   const [modDays, setModDays] = useState("7");
 
@@ -262,22 +266,13 @@ export default function AdminPage() {
   const totalCount = Math.max(1, users.length);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#F6F7F9] text-[#14191F] flex flex-col lg:flex-row">
-      {/* Editorial Sidebar */}
-      <aside className="lg:w-72 bg-white border-b lg:border-b-0 lg:border-l border-slate-200/80 p-5 flex flex-col justify-between gap-5">
+    <div dir="rtl" className="min-h-screen bg-[#F7F8FA] text-[#0D1117] flex flex-col lg:flex-row">
+      {/* Official Dark Brand Sidebar (Binder1.pdf) */}
+      <aside className="lg:w-72 bg-[#0D1117] text-white border-b lg:border-b-0 lg:border-l border-white/[0.08] p-5 flex flex-col justify-between gap-5 shrink-0">
         <div className="space-y-6">
-          <div className="flex items-center gap-3 px-1">
-            <div className="w-11 h-11 rounded-2xl bg-[#14191F] flex items-center justify-center shadow-md">
-              <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-                <path d="M14 22L32 14L50 22" stroke="#10B981" strokeWidth="4.5" strokeLinecap="round" />
-                <path d="M16 48V24L32 36L48 24V48" stroke="#F5F5F0" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="32" cy="14" r="4" fill="#E5C07B" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-base font-display font-extrabold text-[#14191F]">مركز إدارة ميزان</h1>
-              <p className="text-[11px] text-slate-500">تحكم فوري في التطبيق والعملاء</p>
-            </div>
+          <div className="space-y-2 px-1">
+            <MizanLogo variant="horizontal" size="sm" isDark={true} isAr={true} />
+            <p className="text-[11px] text-slate-400">مساحة الإدارة</p>
           </div>
 
           <nav className="space-y-1">
@@ -290,8 +285,8 @@ export default function AdminPage() {
                   onClick={() => setSection(item.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold transition ${
                     active
-                      ? "bg-[#14191F] text-white shadow-sm"
-                      : "text-slate-600 hover:bg-slate-100"
+                      ? "bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/25"
+                      : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -313,17 +308,17 @@ export default function AdminPage() {
           <button
             onClick={() => saveSettingsPayload(settings, "تم إرسال أمر مزامنة فورية لجميع أجهزة العملاء ✓")}
             disabled={savingSettings}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+            className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
           >
             <Rocket className="w-3.5 h-3.5" />
             <span>تحديث فوري لكل الأجهزة</span>
           </button>
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={loadData} className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1">
+            <button onClick={loadData} className="py-2.5 rounded-xl bg-[#14191F] hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-medium flex items-center justify-center gap-1">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>تحديث</span>
             </button>
-            <Link href="/dashboard" className="py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1">
+            <Link href="/dashboard" className="py-2.5 rounded-xl bg-[#14191F] hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-medium flex items-center justify-center gap-1">
               <ArrowRight className="w-3.5 h-3.5" />
               <span>التطبيق</span>
             </Link>
@@ -332,7 +327,24 @@ export default function AdminPage() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="bg-white border-b border-slate-200/80 px-5 sm:px-8 py-3.5 flex items-center justify-between gap-3">
+          <div className="text-xs font-semibold text-slate-500">
+            ميزان AI <span className="mx-1.5 text-slate-300">/</span>{" "}
+            <span className="text-[#0D1117]">{navItems.find((n) => n.id === section)?.label}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="px-2.5 py-1 rounded-full bg-[#10B981]/15 text-[#0D1117] text-[11px] font-semibold flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+              الأنظمة تعمل
+            </span>
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-[#0D1117] text-[#10B981] text-xs font-bold flex items-center justify-center">م</div>
+              <span className="text-xs font-semibold hidden sm:inline">مسؤول النظام</span>
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
         {notice && (
           <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -351,7 +363,7 @@ export default function AdminPage() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-display font-extrabold text-[#14191F]">نظرة عامة سريعة</h2>
+                <h2 className="text-2xl font-semibold text-[#0D1117]">الصورة الكاملة، في مكان واحد.</h2>
                 <p className="text-xs text-slate-500 mt-0.5">متابعة نمو التطبيق والاشتراكات والتحديث الفوري</p>
               </div>
               <button onClick={exportUsersCSV} className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 shadow-xs">
@@ -793,7 +805,8 @@ export default function AdminPage() {
             <button type="submit" disabled={savingSettings} className="px-6 py-3 rounded-xl bg-[#14191F] text-white font-extrabold text-xs">{savingSettings ? "..." : "حفظ وتطبيق فوري"}</button>
           </form>
         )}
-      </main>
+        </main>
+      </div>
 
       {modModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
