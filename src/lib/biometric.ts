@@ -100,7 +100,7 @@ export async function registerDeviceBiometric(
       return { ok: false, error: isAr ? "لم يتم تسجيل البصمة." : "Registration failed." };
     }
 
-    const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+    const rawId = btoa(Array.from(new Uint8Array(cred.rawId), (b) => String.fromCharCode(b)).join(""));
     localStorage.setItem(BIO_STORAGE_KEY, rawId);
     return { ok: true, message: isAr ? "تم تسجيل البصمة بنجاح ✓" : "Biometrics registered ✓" };
   } catch (err: any) {
