@@ -221,7 +221,7 @@ export default function LoginPage() {
             </div>
             {/* Strict Brand Rule: Charcoal text (#0D1117) on Emerald (#10B981) */}
             <button type="submit" disabled={busy} className="w-full py-3.5 rounded-2xl bg-[#10B981] hover:opacity-95 text-[#0D1117] text-sm font-semibold active:scale-[0.98] transition disabled:opacity-50">
-              {busy ? "..." : isAr ? "دخول لحسابك" : "Sign In"}
+              {busy ? "..." : error ? (isAr ? "المحاولة مرة أخرى" : "Try Again") : isAr ? "دخول لحسابك" : "Sign In"}
             </button>
           </form>
         )}

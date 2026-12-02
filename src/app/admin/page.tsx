@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { normalizePlan } from "@/lib/plan-limits";
 import { MizanLogo } from "@/components/MizanLogo";
+import { IconGoldBar, IconAdvisor, IconScanAI, IconBars } from "@/components/MizanIcons";
 
 type AdminSection = "overview" | "features" | "users" | "payments" | "broadcast" | "promos" | "analytics";
 
@@ -616,18 +617,18 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[
-                  { key: "ai_advisor", title: "المستشار الذكي", icon: MessageSquare },
+                  { key: "ai_advisor", title: "المستشار الذكي", icon: IconAdvisor },
                   { key: "voice_entry", title: "تسجيل الصوت", icon: Mic },
-                  { key: "receipt_ocr", title: "مسح الفواتير OCR", icon: ScanLine },
-                  { key: "live_rates", title: "نبض السوق", icon: BarChart3 },
+                  { key: "receipt_ocr", title: "مسح الفواتير OCR", icon: IconScanAI },
+                  { key: "live_rates", title: "نبض السوق", icon: IconBars },
                   { key: "wallets", title: "المحافظ والتحويل", icon: Wallet },
                   { key: "debts_split", title: "تقسيم الفواتير", icon: Users },
                   { key: "obligations", title: "الأقساط والاشتراكات", icon: Calendar },
-                  { key: "savings_zakat", title: "الأصول والزكاة", icon: Layers },
+                  { key: "savings_zakat", title: "الأصول والزكاة", icon: IconGoldBar },
                   { key: "tools_gameya", title: "الجمعيات", icon: Users },
                   { key: "challenges", title: "تحديات التوفير", icon: CheckCircle2 },
                   { key: "travel_budgets", title: "ميزانيات السفر", icon: Plane },
-                  { key: "simulator", title: "محاكي القرارات", icon: TrendingUp },
+                  { key: "simulator", title: "محاكي القرارات", icon: IconBars },
                   { key: "referrals", title: "الدعوات والمكافآت", icon: Tag },
                 ].map((feat) => {
                   const Icon = feat.icon;

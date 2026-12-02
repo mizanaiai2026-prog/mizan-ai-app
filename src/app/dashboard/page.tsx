@@ -86,6 +86,14 @@ import {
   Smartphone,
   MessageCircle,
   Lightbulb,
+  Shield,
+  Check,
+  Clock,
+  SlidersHorizontal,
+  MessageSquare,
+  Settings,
+  Calendar,
+  ScanLine,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
@@ -94,6 +102,7 @@ import { requestAndScheduleReminders, syncHomeWidgetData, fireDeviceNotification
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { MotionIntro } from "@/components/MotionIntro";
 import { MizanLogo } from "@/components/MizanLogo";
+import { IconGoldBar, IconArrowNE, IconHome, IconLedger, IconAdvisor, IconHub, IconScanAI, IconBars } from "@/components/MizanIcons";
 import { registerDeviceBiometric, verifyDeviceBiometric, hasRegisteredBiometric } from "@/lib/biometric";
 
 type Lang = "ar" | "en";
@@ -250,6 +259,10 @@ export default function DashboardPage() {
   const [savingConsent, setSavingConsent] = useState(false);
   const [showCancelSubModal, setShowCancelSubModal] = useState(false);
   const [showResetDataModal, setShowResetDataModal] = useState(false);
+  const [selectedPlusCycle, setSelectedPlusCycle] = useState<"yearly" | "monthly" | "lifetime">("yearly");
+  const [showAddWallet, setShowAddWallet] = useState(false);
+  const [showAddDebt, setShowAddDebt] = useState(false);
+  const [pendingAiReview, setPendingAiReview] = useState<any>(null);
   const [navDir, setNavDir] = useState<"next" | "prev" | "fade">("fade");
   const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
   const [swipeStartY, setSwipeStartY] = useState<number | null>(null);
@@ -613,18 +626,52 @@ export default function DashboardPage() {
       const items = Array.isArray(json.items) ? json.items : json.parsed ? [json.parsed] : [];
       if (items.length === 0) { showToast(isAr ? "لم يتم التعرف على مبلغ واضح." : "No amount found."); return; }
       const wId = data.wallets[0]?.id || "w_cash";
-      let netDelta = 0;
-      const newTxs = items.map((p: any, idx: number) => {
-        const amt = Number(p.amount) || 0;
-        netDelta += p.type === "income" ? amt : -amt;
-        return { id: `tx_${Date.now()}_${idx}`, type: p.type === "income" ? "income" : "expense", amount: amt, currency: cur, walletId: wId, category: p.category || "أخرى", date: new Date().toISOString().split("T")[0], notes: p.note || aiBarText || "AI" };
+      const firstItem = items[0];
+      setPendingAiReview({
+        type: firstItem.type === "income" ? "income" : "expense",
+        amount: String(Number(firstItem.amount) || 0),
+        category: firstItem.category || "أكل وشرب",
+        walletId: wId,
+        date: new Date().toISOString().split("T")[0],
+        notes: firstItem.note || aiBarText || (isAr ? "فاتورة" : "Receipt"),
+        extraItems: items.slice(1),
       });
-      const wallets = data.wallets.map((w: any) => (w.id === wId ? { ...w, balance: Number(w.balance) + netDelta } : w));
-      await persistData({ ...data, wallets, transactions: [...newTxs, ...data.transactions] });
       setAiBarText("");
       setShowAddSheet(false);
-      showToast(isAr ? `تم تسجيل ${newTxs.length} معاملة بالذكاء الاصطناعي!` : `Logged ${newTxs.length} item(s)!`);
     } finally { setAiBarBusy(false); }
+  }
+
+
+  async function confirmAiReview() {
+    if (!pendingAiReview) return;
+    const allItems = [
+      {
+        type: pendingAiReview.type,
+        amount: Number(pendingAiReview.amount) || 0,
+        category: pendingAiReview.category,
+        walletId: pendingAiReview.walletId,
+        date: pendingAiReview.date,
+        notes: pendingAiReview.notes,
+      },
+      ...(pendingAiReview.extraItems || []).map((p: any) => ({
+        type: p.type === "income" ? "income" : "expense",
+        amount: Number(p.amount) || 0,
+        category: p.category || "أخرى",
+        walletId: pendingAiReview.walletId,
+        date: pendingAiReview.date,
+        notes: p.note || "AI",
+      })),
+    ].filter((x) => x.amount > 0);
+    if (allItems.length === 0) return;
+    let netDelta = 0;
+    const newTxs = allItems.map((it, idx) => {
+      netDelta += it.type === "income" ? it.amount : -it.amount;
+      return { id: `tx_${Date.now()}_${idx}`, ...it, currency: cur };
+    });
+    const wallets = data.wallets.map((w: any) => (w.id === pendingAiReview.walletId ? { ...w, balance: Number(w.balance) + netDelta } : w));
+    await persistData({ ...data, wallets, transactions: [...newTxs, ...data.transactions] });
+    setPendingAiReview(null);
+    showToast(isAr ? "تم حفظ المعاملة بنجاح ✓" : "Transaction saved ✓");
   }
 
   function handleReceiptFile(e: any) {
@@ -850,43 +897,57 @@ export default function DashboardPage() {
     router.replace("/login");
   }
 
-  // Signature Mizan Brand Palette (Logo Slate #14191F + Emerald #10B981 + Gold #E5C07B + Crisp White)
-  const bgApp = isDark ? "bg-[#0D1117] text-[#F5F7FA]" : "bg-[#F7F8FA] text-[#14191F]";
+  // Official Mizan AI Brand System Tokens (Charcoal #0D1117, Surface #14191F, Cloud #F7F8FA, Emerald #10B981, Gold #E5C07B, Royal #2563EB)
+  const bgApp = isDark ? "bg-[#0D1117] text-[#F5F7FA]" : "bg-[#F7F8FA] text-[#0D1117]";
   const surface = isDark
-    ? "bg-[#141A22] border-white/[0.07]"
-    : "bg-white border-slate-200/75 shadow-[0_2px_10px_rgba(20,25,31,0.03)]";
+    ? "bg-[#14191F] border-[#222B36]"
+    : "bg-white border-[#E5E9F0] shadow-[0_1px_3px_rgba(13,17,23,0.03)]";
   const inputCls = isDark
-    ? "bg-[#0D1117] border-white/[0.1] text-white placeholder:text-slate-500 focus:border-emerald-500"
-    : "bg-[#F4F6F8] border-slate-200 text-[#14191F] placeholder:text-slate-400 focus:bg-white focus:border-[#14191F]";
+    ? "bg-[#0D1117] border-white/[0.1] text-white placeholder:text-slate-500 focus:border-[#10B981]"
+    : "bg-[#F7F8FA] border-slate-200 text-[#0D1117] placeholder:text-slate-400 focus:bg-white focus:border-[#10B981]";
+  const secondaryBtn = isDark
+    ? "bg-[#1C222B] hover:bg-[#232A35] border border-white/[0.08] text-white"
+    : "bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[#0D1117]";
   const muted = isDark ? "text-slate-400" : "text-slate-500";
   const BackIcon = isAr ? ChevronRight : ChevronLeft;
   const ForwardIcon = isAr ? ChevronLeft : ChevronRight;
 
-  // Lock Screen (Real Device Biometric Fingerprint/Face + PIN Fallback)
+  const TogglePill = ({ checked, onToggle }: { checked: boolean; onToggle: () => void }) => (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+        checked ? "bg-[#10B981] justify-start" : isDark ? "bg-white/15 justify-end" : "bg-slate-300 justify-end"
+      }`}
+    >
+      <span className={`w-5 h-5 rounded-full shadow-sm ${checked ? "bg-[#0D1117]" : isDark ? "bg-slate-400" : "bg-white"}`} />
+    </button>
+  );
+
+  // ==================== 05-lock.png: BIOMETRIC & NUMERIC KEYPAD LOCK SCREEN ====================
   if (isLocked) {
+    const first = (profile?.full_name || (isAr ? "عمر" : "Friend")).split(" ")[0];
     return (
-      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] text-white flex items-center justify-center p-6">
-        <div className="max-w-xs w-full bg-[#14191F] border border-white/10 rounded-[30px] p-6 text-center space-y-5 shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-400 mx-auto flex items-center justify-center border border-emerald-500/20">
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] text-white flex flex-col items-center justify-between py-12 px-6">
+        <MizanLogo variant="horizontal" size="md" isDark={true} isAr={isAr} />
+
+        <div className="w-full max-w-xs text-center space-y-6 my-auto">
+          <div className="w-16 h-16 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center">
             <Fingerprint className="w-8 h-8" />
           </div>
-          <div>
-            <h2 className="text-lg font-extrabold">{isAr ? "ميزان مقفول لحمايتك" : "Mizan is Locked"}</h2>
-            <p className="text-xs text-zinc-400 mt-1">{isAr ? "استخدم بصمة الجهاز أو رمز PIN للمتابعة" : "Use device biometrics or PIN"}</p>
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-semibold">{isAr ? `أهلاً يا ${first}.` : `Welcome, ${first}.`}</h2>
+            <p className="text-xs text-slate-400">{isAr ? "افتح التطبيق ببصمتك أو رمزك الاحتياطي." : "Unlock with biometrics or backup PIN."}</p>
           </div>
 
           {hasRegisteredBiometric() && (
             <button
               onClick={async () => {
-                const res = await verifyDeviceBiometric();
-                if (res.ok) {
-                  setIsLocked(false);
-                  setPinAttempt("");
-                } else {
-                  showToast(res.error || "تعذر التحقق بالبصمة");
-                }
+                const res = await verifyDeviceBiometric(isAr);
+                if (res.ok) { setIsLocked(false); setPinAttempt(""); }
+                else { showToast(res.error || (isAr ? "تعذر التحقق بالبصمة" : "Biometric failed")); }
               }}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-blue-600 to-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition shadow-lg shadow-blue-600/25"
+              className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition"
             >
               <Fingerprint className="w-5 h-5" />
               <span>{isAr ? "فتح ببصمة الجهاز" : "Unlock with Biometrics"}</span>
@@ -894,37 +955,32 @@ export default function DashboardPage() {
           )}
 
           {data.settings.appPin && (
-            <div className="space-y-4 pt-2 border-t border-white/10">
-              <div className="flex justify-center gap-2.5 py-1">
+            <div className="space-y-4 pt-2">
+              <div className="flex justify-center gap-3">
                 {[0, 1, 2, 3].map((dot) => (
-                  <span key={dot} className={`w-3 h-3 rounded-full transition ${pinAttempt.length > dot ? "bg-[#10B981]" : "bg-white/15"}`} />
+                  <span key={dot} className={`w-2.5 h-2.5 rounded-full transition ${pinAttempt.length > dot ? "bg-[#10B981]" : "bg-white/15"}`} />
                 ))}
               </div>
               <p className="text-[11px] text-slate-400">{isAr ? "أدخل رمز PIN" : "Enter PIN"}</p>
-              <div className="grid grid-cols-3 gap-2.5 max-w-[240px] mx-auto" dir="ltr">
+              <div className="grid grid-cols-3 gap-3 max-w-[240px] mx-auto pt-1" dir="ltr">
                 {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k, i) =>
-                  k === "" ? (
-                    <div key={i} />
-                  ) : (
+                  k === "" ? <div key={i} /> : (
                     <button
                       key={i}
                       type="button"
                       onClick={() => {
-                        if (k === "⌫") {
-                          setPinAttempt((p) => p.slice(0, -1));
-                        } else {
+                        if (k === "⌫") setPinAttempt((p) => p.slice(0, -1));
+                        else {
                           const next = (pinAttempt + k).slice(0, Math.max(4, data.settings.appPin.length));
                           setPinAttempt(next);
-                          if (next === data.settings.appPin) {
-                            setIsLocked(false);
-                            setPinAttempt("");
-                          } else if (next.length >= data.settings.appPin.length) {
+                          if (next === data.settings.appPin) { setIsLocked(false); setPinAttempt(""); }
+                          else if (next.length >= data.settings.appPin.length) {
                             showToast(isAr ? "رمز PIN غير صحيح" : "Incorrect PIN");
                             setTimeout(() => setPinAttempt(""), 250);
                           }
                         }
                       }}
-                      className="h-12 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-white font-semibold text-lg active:scale-90 transition"
+                      className="h-12 rounded-2xl hover:bg-white/[0.08] text-white font-semibold text-xl active:scale-90 transition"
                     >
                       {k}
                     </button>
@@ -934,470 +990,451 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
+        <div />
       </div>
     );
   }
 
+  // ==================== 09-suspended.png: ACCOUNT SUSPENDED / BANNED ====================
   const blockInfo = isAccountBlocked(profile?.account_status, profile?.suspended_until);
   if (!loading && blockInfo.blocked) {
     return (
-      <div dir="rtl" className="min-h-screen bg-[#090D16] text-white flex items-center justify-center p-6">
-        <div className="max-w-sm w-full bg-[#131A29] border border-rose-500/30 rounded-[28px] p-6 text-center space-y-4">
-          <Ban className="w-10 h-10 text-rose-500 mx-auto" />
-          <h1 className="text-lg font-display font-extrabold">{blockInfo.effectiveStatus === "banned" ? (isAr ? "تم حظر حسابك نهائياً" : "Account Permanently Banned") : (isAr ? "حسابك موقوف مؤقتاً" : "Account Temporarily Suspended")}</h1>
-          {profile?.ban_reason && <p className="text-xs text-rose-300 bg-rose-500/10 p-3 rounded-2xl">{profile.ban_reason}</p>}
-          <button onClick={signOut} className="w-full py-3 rounded-2xl bg-white/10 text-white text-xs font-bold">{isAr ? "تسجيل الخروج" : "Sign Out"}</button>
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] text-white flex items-center justify-center p-6">
+        <div className="max-w-xs w-full text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold">
+              {blockInfo.effectiveStatus === "banned"
+                ? isAr ? "تم حظر حسابك نهائياً." : "Account permanently banned."
+                : isAr ? "حسابك موقوف مؤقتاً." : "Account temporarily suspended."}
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {profile?.ban_reason
+                ? `${isAr ? "السبب:" : "Reason:"} ${profile.ban_reason}`
+                : isAr ? "تواصل مع الدعم لو محتاج توضيح." : "Contact support for clarification."}
+            </p>
+          </div>
+          <button onClick={signOut} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">
+            {isAr ? "تسجيل الخروج" : "Sign Out"}
+          </button>
+          <a href={`mailto:${globalSettings?.support_contact || "support@mizan-ai.app"}`} className="inline-block text-xs font-medium text-[#10B981]">
+            {isAr ? "التواصل مع الدعم" : "Contact Support"}
+          </a>
         </div>
       </div>
     );
   }
 
+  // ==================== 09-maintenance.png: MAINTENANCE MODE ====================
+  if (!loading && globalSettings?.maintenance_mode && profile?.role !== "admin") {
+    return (
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] text-white flex items-center justify-center p-6">
+        <div className="max-w-xs w-full text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center">
+            <Settings className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold">{isAr ? "بنرتّب لك تجربة أفضل." : "Making things better."}</h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {globalSettings.maintenance_message || (isAr ? "التطبيق في صيانة مؤقتة. جرّب تاني بعد شوية." : "App is under temporary maintenance.")}
+            </p>
+          </div>
+          <button onClick={() => loadAppState(false)} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">
+            {isAr ? "إعادة المحاولة" : "Try Again"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== 09-force-update.png: FORCE UPDATE ====================
   if (!loading && globalSettings?.force_update_enabled && profile?.role !== "admin") {
     return (
-      <div dir="rtl" className="min-h-screen bg-[#090D16] text-white flex items-center justify-center p-6">
-        <div className="max-w-sm w-full bg-[#131A29] border border-blue-500/30 rounded-[28px] p-6 text-center space-y-4">
-          <Rocket className="w-10 h-10 text-blue-400 mx-auto" />
-          <h1 className="text-lg font-display font-extrabold">{isAr ? "يتوفر تحديث جديد لتطبيق ميزان AI" : "New Update Available"}</h1>
-          <p className="text-xs text-slate-400">{isAr ? "يرجى تحديث التطبيق من Google Play للاستمرار." : "Please update Mizan AI from Google Play to continue."}</p>
-          {globalSettings.force_update_url && <a href={globalSettings.force_update_url} target="_blank" rel="noreferrer" className="block w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "تحديث الآن" : "Update Now"}</a>}
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] text-white flex items-center justify-center p-6">
+        <div className="max-w-xs w-full text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center">
+            <Download className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold">{isAr ? "تحديث مهم مستنيك." : "Important update waiting."}</h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {isAr ? "حدّث ميزان لآخر إصدار عشان تقدر تكمّل استخدامه." : "Update Mizan to the latest version to continue."}
+            </p>
+          </div>
+          <a
+            href={globalSettings.force_update_url || "https://play.google.com"}
+            target="_blank"
+            rel="noreferrer"
+            className="block w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold"
+          >
+            {isAr ? "التحديث من Google Play" : "Update on Google Play"}
+          </a>
         </div>
       </div>
     );
   }
 
-  // Clean Native Skeleton Loader
+  // ==================== 09-loading.png: SKELETON LOADING ====================
   if (loading) {
     return (
-      <div dir="rtl" className="min-h-screen bg-[#090D16] p-5 safe-top space-y-5 max-w-lg mx-auto animate-pulse">
-        <div className="flex justify-between items-center"><div className="h-10 w-40 rounded-full bg-white/10" /><div className="h-10 w-10 rounded-full bg-white/10" /></div>
-        <div className="h-44 rounded-[28px] bg-white/10" />
-        <div className="grid grid-cols-4 gap-3">{[1, 2, 3, 4].map((i) => <div key={i} className="h-16 rounded-2xl bg-white/10" />)}</div>
-        <div className="h-32 rounded-[24px] bg-white/10" />
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#0D1117] p-4 safe-top space-y-5 max-w-lg mx-auto animate-pulse">
+        <div className="flex justify-between items-center pt-2">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-white/[0.08]" />
+            <div className="space-y-1.5"><div className="h-3 w-16 rounded bg-white/[0.08]" /><div className="h-3.5 w-24 rounded bg-white/[0.08]" /></div>
+          </div>
+          <div className="h-9 w-24 rounded-full bg-white/[0.08]" />
+        </div>
+        <div className="h-44 rounded-[26px] bg-white/[0.07]" />
+        <div className="grid grid-cols-4 gap-3">{[1, 2, 3, 4].map((i) => <div key={i} className="h-14 rounded-2xl bg-white/[0.07]" />)}</div>
+        <div className="grid grid-cols-2 gap-3">{[1, 2, 3, 4].map((i) => <div key={i} className="h-24 rounded-2xl bg-white/[0.07]" />)}</div>
+        <div className="h-28 rounded-[22px] bg-white/[0.07]" />
       </div>
     );
   }
 
   const isSubView = !["home", "transactions", "copilot", "hub"].includes(view);
   const subViewTitle: Record<string, [string, string]> = {
-    wallets: ["المحافظ والتحويل", "Wallets"],
-    debts: ["الديون وتقسيم الفواتير", "Debts & Split"],
-    obligations: ["الأقساط والاشتراكات", "Bills & Plans"],
-    savings: ["المدخرات والذهب والزكاة", "Savings & Zakat"],
-    tools: ["الجمعيات والتحديات والسفر", "Gam'eya & Trips"],
-    simulator: ["محاكي القرارات", "Simulator"],
-    plus: ["ميزان بلس (Plus)", "Mizan Plus"],
-    profile: ["الإعدادات والحساب", "Settings"],
-    legal: ["الخصوصية والشروط", "Privacy & Terms"],
-    about: ["عن التطبيق والتحديثات", "App Version & Updates"],
+    wallets: ["المحافظ والتحويل", "Wallets & transfers"],
+    debts: ["الديون والفواتير", "Debts & split bills"],
+    obligations: ["الأقساط والاشتراكات", "Installments & plans"],
+    savings: ["المدخرات والأصول والزكاة", "Savings & zakat"],
+    tools: ["الجمعيات والتحديات والسفر", "Groups & travel"],
+    simulator: ["محاكي القرارات", "Decision simulator"],
+    plus: ["ميزان Plus", "Mizan Plus"],
+    profile: ["إعدادات الحساب", "Account settings"],
+    legal: ["الخصوصية والشروط", "Privacy & terms"],
+    about: ["عن التطبيق", "About Mizan"],
   };
 
-  const firstName = (profile?.full_name || (isAr ? "صديقي" : "Friend")).split(" ")[0];
+  const firstName = (profile?.full_name || (isAr ? "عمر" : "Friend")).split(" ")[0];
+  const topExpenseEntry = Object.entries(metrics.expByCat || {}).sort((a: any, b: any) => b[1] - a[1])[0];
 
   return (
     <div
-      className={`min-h-screen ${bgApp} transition-colors duration-200 pb-28`}
+      dir={isAr ? "rtl" : "ltr"}
+      className={`min-h-screen w-full transition-colors ${bgApp}`}
       onTouchStart={(e) => {
         setSwipeStartX(e.touches[0].clientX);
         setSwipeStartY(e.touches[0].clientY);
-        if (window.scrollY <= 0 && !showAddSheet && !showOnboarding && !showWrapped) {
+        if (window.scrollY <= 0 && !showAddSheet && !showOnboarding && !showWrapped && !pendingAiReview) {
           setPullStartY(e.touches[0].clientY);
         } else {
           setPullStartY(null);
         }
       }}
       onTouchMove={(e) => {
-        if (pullStartY === null) return;
-        const dy = e.touches[0].clientY - pullStartY;
-        if (dy > 0 && window.scrollY <= 0) {
-          // Damped pull visual only; never calls preventDefault so scroll never breaks!
-          setPullDist(Math.min(72, Math.round(dy * 0.42)));
-        } else {
-          setPullDist(0);
-        }
+        if (pullStartY === null || isRefreshing) return;
+        const delta = e.touches[0].clientY - pullStartY;
+        if (delta > 0 && window.scrollY <= 0) setPullDist(Math.min(72, delta * 0.45));
       }}
       onTouchEnd={async (e) => {
-        // Horizontal Swipe between main tabs (strictly horizontal, never interferes with vertical scroll)
-        if (swipeStartX !== null && swipeStartY !== null && MAIN_TABS.includes(view) && !showAddSheet && !showOnboarding && !showWrapped) {
+        if (swipeStartX !== null && swipeStartY !== null && MAIN_TABS.includes(view) && !showAddSheet && !showOnboarding && !showWrapped && !pendingAiReview) {
           const dx = e.changedTouches[0].clientX - swipeStartX;
           const dy = Math.abs(e.changedTouches[0].clientY - swipeStartY);
           if (Math.abs(dx) > 72 && dy < 45) {
             const idx = MAIN_TABS.indexOf(view);
-            // In RTL, swipe right goes to next tab; swipe left goes to prev tab
             const step = isAr ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1);
             const nextIdx = idx + step;
-            if (nextIdx >= 0 && nextIdx < MAIN_TABS.length) {
-              navigateTo(MAIN_TABS[nextIdx], step > 0 ? "next" : "prev");
-            }
+            if (nextIdx >= 0 && nextIdx < MAIN_TABS.length) navigateTo(MAIN_TABS[nextIdx], step > 0 ? "next" : "prev");
           }
         }
         setSwipeStartX(null);
         setSwipeStartY(null);
         if (pullDist >= 48 && !isRefreshing) {
           setIsRefreshing(true);
-          setPullDist(0);
-          setPullStartY(null);
+          setPullDist(48);
           await loadAppState(true);
           setIsRefreshing(false);
-          showToast(isAr ? "تم التحديث بنجاح ✓" : "Updated ✓");
-        } else {
-          setPullDist(0);
-          setPullStartY(null);
         }
+        setPullDist(0);
+        setPullStartY(null);
       }}
     >
-      {/* Motion Intro Splash on App Open */}
       {showIntro && (
-        <MotionIntro
-          userName={profile?.full_name}
-          isAr={isAr}
-          isDark={isDark}
-          onDone={() => setShowIntro(false)}
-        />
+        <MotionIntro userName={profile?.full_name} isAr={isAr} isDark={isDark} onDone={() => setShowIntro(false)} />
       )}
 
-      {/* Smooth Pull-to-Refresh Indicator Pill (Doesn't shift or break scroll) */}
-      {(pullDist > 12 || isRefreshing) && (
-        <div
-          style={{ transform: `translate(-50%, ${isRefreshing ? 14 : Math.min(20, pullDist / 2)}px)` }}
-          className="fixed top-14 left-1/2 z-50 px-3.5 py-1.5 rounded-full bg-[#141417] text-white border border-white/10 shadow-xl flex items-center gap-2 text-[11px] font-medium transition-transform"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isRefreshing ? "animate-spin" : ""}`} />
-          <span>{isRefreshing ? (isAr ? "جاري التحديث..." : "Updating...") : pullDist >= 48 ? (isAr ? "اتركه للتحديث" : "Release to refresh") : (isAr ? "اسحب للتحديث" : "Pull to refresh")}</span>
+      {(pullDist > 6 || isRefreshing) && (
+        <div className="fixed top-4 inset-x-0 z-50 flex justify-center pointer-events-none">
+          <div className={`px-3.5 py-2 rounded-full border shadow-lg flex items-center gap-2 text-xs font-semibold ${surface}`}>
+            <RefreshCw className={`w-3.5 h-3.5 text-[#10B981] ${isRefreshing ? "animate-spin" : ""}`} />
+            <span>{isRefreshing ? (isAr ? "جاري التحديث..." : "Refreshing...") : (isAr ? "اترك للتحديث" : "Release to refresh")}</span>
+          </div>
         </div>
       )}
-      {/* Centered Native Mobile Frame (Looks native on phones & clean on desktop too) */}
-      <div className="max-w-xl mx-auto min-h-screen flex flex-col">
-        {/* Top Native App Bar (Redesigned Editorial Header) */}
-        <header className={`sticky top-0 z-30 safe-top px-4 pb-3.5 backdrop-blur-xl border-b ${isDark ? "bg-[#0D1117]/90 border-white/[0.06]" : "bg-[#F7F8FA]/90 border-slate-200/70"}`}>
+
+      <div className="max-w-lg mx-auto min-h-screen flex flex-col pb-28">
+        {/* ==================== TOP APP BAR (01-home-dark-ar.png / Sub-views) ==================== */}
+        <header className={`sticky top-0 z-30 safe-top px-4 pb-3 backdrop-blur-xl ${isDark ? "bg-[#0D1117]/90" : "bg-[#F7F8FA]/90"}`}>
           {isSubView ? (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 pt-1">
               <button
-                onClick={() => navigateTo("hub")}
-                className={`h-10 px-3.5 rounded-2xl border flex items-center gap-1.5 text-xs font-bold active:scale-95 transition ${surface}`}
+                onClick={() => {
+                  if (showAddWallet) { setShowAddWallet(false); return; }
+                  if (showAddDebt) { setShowAddDebt(false); return; }
+                  navigateTo("hub");
+                }}
+                className="w-9 h-9 rounded-xl flex items-center justify-center active:scale-90 transition"
               >
-                <BackIcon className="w-4 h-4" />
-                <span>{isAr ? "رجوع" : "Back"}</span>
+                <BackIcon className="w-5 h-5" />
               </button>
-              <h1 className="text-base font-display font-extrabold truncate">
-                {isAr ? subViewTitle[view]?.[0] : subViewTitle[view]?.[1]}
+              <h1 className="text-base font-semibold truncate">
+                {showAddWallet ? (isAr ? "إضافة محفظة" : "Add Wallet") : showAddDebt ? (isAr ? "إضافة دين" : "Add Debt") : isAr ? subViewTitle[view]?.[0] : subViewTitle[view]?.[1]}
               </h1>
-              <button
-                onClick={() => loadAppState(true)}
-                className={`w-10 h-10 rounded-2xl border flex items-center justify-center active:scale-90 transition ${surface}`}
-              >
+              <button onClick={() => loadAppState(true)} className="w-9 h-9 rounded-xl flex items-center justify-center active:scale-90 transition">
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-2">
-              {/* Brand Avatar & Bold Greeting */}
+            <div className="flex items-center justify-between gap-2 pt-1">
               <button onClick={() => navigateTo("profile")} className="flex items-center gap-3 min-w-0 active:opacity-80 transition">
-                <div className="w-11 h-11 rounded-2xl bg-[#14191F] border border-[#E5C07B]/35 text-[#E5C07B] font-display font-extrabold text-base flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+                <div className="w-11 h-11 rounded-full bg-[#133A2E] text-[#10B981] font-semibold text-base flex items-center justify-center shrink-0 overflow-hidden">
                   {profile?.avatar_url ? <img src={profile.avatar_url} alt={firstName} className="w-full h-full object-cover" /> : firstName.charAt(0).toUpperCase()}
                 </div>
                 <div className="text-start min-w-0">
-                  <p className={`text-[11px] font-medium leading-none ${muted}`}>
-                    {isAr ? "صباح الخير" : "Good morning"}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <h1 className="text-base font-display font-extrabold leading-none truncate">{firstName}</h1>
-                    {isPlus && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-[#E5C07B]/20 text-[#D4AF37] text-[9px] font-extrabold tracking-wider">
-                        PLUS
-                      </span>
-                    )}
+                  <p className={`text-[11px] leading-none ${muted}`}>{isAr ? "صباح الخير" : "Good morning"}</p>
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    <span className="text-sm font-semibold leading-none truncate">{firstName}</span>
+                    <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wider ${isPlus ? (isDark ? "bg-[#2A2618] text-[#E5C07B] border border-[#E5C07B]/25" : "bg-[#14191F] text-[#E5C07B]") : isDark ? "bg-[#1E2530] text-slate-400" : "bg-slate-200 text-slate-600"}`}>
+                      {isPlus ? "PLUS" : "FREE"}
+                    </span>
                   </div>
                 </div>
               </button>
 
-              {/* Unified Compact Control Pill */}
-              <div className={`flex items-center gap-1 p-1 rounded-2xl border ${surface}`}>
-                {!isOnline && (
-                  <span className="px-2 py-1 rounded-xl bg-amber-500/20 text-amber-500 flex items-center">
-                    <WifiOff className="w-3.5 h-3.5" />
-                  </span>
-                )}
+              {/* Unified Pill Controls (EN | Eye | Theme) */}
+              <div className={`flex items-center gap-0.5 px-1.5 py-1 rounded-full border ${surface}`}>
                 <button
                   onClick={() => persistData({ ...data, settings: { ...data.settings, lang: isAr ? "en" : "ar" } })}
-                  className={`h-8 px-2.5 rounded-xl text-[11px] font-display font-extrabold active:scale-90 transition ${isDark ? "hover:bg-white/10 text-slate-200" : "hover:bg-slate-100 text-slate-700"}`}
+                  className="h-7 px-2 rounded-full text-[11px] font-semibold active:scale-90 transition"
                 >
                   {isAr ? "EN" : "ع"}
                 </button>
                 <button
                   onClick={() => persistData({ ...data, settings: { ...data.settings, privacyMode: !data.settings.privacyMode } })}
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition ${data?.settings?.privacyMode ? "bg-emerald-500/15 text-emerald-500" : isDark ? "hover:bg-white/10 text-slate-300" : "hover:bg-slate-100 text-slate-600"}`}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition ${data?.settings?.privacyMode ? "text-[#10B981]" : ""}`}
                 >
-                  {data?.settings?.privacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {data?.settings?.privacyMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   onClick={() => persistData({ ...data, settings: { ...data.settings, theme: isDark ? "light" : "dark" } })}
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition ${isDark ? "hover:bg-white/10 text-[#E5C07B]" : "hover:bg-slate-100 text-slate-700"}`}
+                  className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition"
                 >
-                  {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                  {isDark ? <Sun className="w-3.5 h-3.5 text-[#E5C07B]" /> : <Moon className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
           )}
         </header>
 
-        {/* Main Scrollable Native Content */}
-        <main key={view} className={`flex-1 px-4 pt-4 space-y-5 ${navDir === "next" ? "animate-slide-next" : navDir === "prev" ? "animate-slide-prev" : "animate-view"}`}>
-          {globalSettings?.announcement_text && (
-            <div className="px-4 py-2.5 rounded-2xl bg-amber-500 text-slate-950 text-xs font-extrabold text-center">
-              {globalSettings.announcement_text}
+        {/* ==================== MAIN SCROLLABLE CONTENT ==================== */}
+        <main key={view} className={`flex-1 px-4 pt-2 space-y-5 ${navDir === "next" ? "animate-slide-next" : navDir === "prev" ? "animate-slide-prev" : "animate-view"}`}>
+          {/* 09-offline.png Banner */}
+          {!isOnline && (
+            <div className="px-4 py-2.5 rounded-2xl bg-[#E5C07B]/10 border border-[#E5C07B]/25 text-[#E5C07B] text-xs font-medium flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2"><WifiOff className="w-4 h-4" />{isAr ? "أنت بدون إنترنت · سيتم المزامنة تلقائياً" : "Offline · Syncs automatically"}</span>
             </div>
           )}
 
-          {/* Admin Banner Notifications */}
+          {/* Admin Banner Notifications (01-home-dark-ar.png) */}
           {view === "home" && bannerNotifs.map((n) => (
-            <div key={n.id} className={`p-3.5 rounded-2xl border flex items-start justify-between gap-3 text-xs ${surface}`}>
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0"><Megaphone className="w-4 h-4" /></div>
-                <div>
-                  <p className="font-extrabold">{n.title}</p>
-                  <p className={`mt-0.5 ${muted}`}>{n.message} {n.promo_code && <strong className="text-amber-500 font-mono">{n.promo_code}</strong>}</p>
-                </div>
-              </div>
-              <button onClick={() => dismissNotif(n.id)} className={muted}><X className="w-4 h-4" /></button>
+            <div key={n.id} className={`px-4 py-3 rounded-2xl border flex items-center justify-between gap-2 text-xs ${isDark ? "bg-[#10B981]/10 border-[#10B981]/20 text-[#10B981]" : "bg-[#10B981]/12 border-[#10B981]/25 text-[#0D1117]"}`}>
+              <span className="flex items-center gap-2 font-medium"><Bell className="w-4 h-4 shrink-0 text-[#10B981]" />{n.title}</span>
+              <button onClick={() => dismissNotif(n.id)} className="opacity-70 hover:opacity-100"><X className="w-4 h-4" /></button>
             </div>
           ))}
 
-          {/* ==================== 1. HOME (BESPOKE EDITORIAL FINTECH DESIGN) ==================== */}
+          {/* ==================== 1. HOME SCREEN (01-home-dark-ar.png & 01-home-detail.png) ==================== */}
           {view === "home" && (
-            <>
-              {/* Hero Safe-to-Spend Card with Ambient Royal Blue Light Glow */}
-              <div className="rounded-[30px] p-6 bg-[#111720] text-white relative overflow-hidden border border-white/[0.09] shadow-[0_18px_40px_rgba(17,23,32,0.22)]">
-                {/* Ambient Royal Blue Light Glow */}
-                <div
-                  className="pointer-events-none absolute -top-20 -left-16 w-64 h-64 rounded-full blur-3xl opacity-60"
-                  style={{ background: "radial-gradient(circle, rgba(59,130,246,0.68) 0%, rgba(37,99,235,0.22) 52%, transparent 78%)" }}
-                />
-                {/* Subtle Secondary Emerald/Gold Brand Accent */}
-                <div
-                  className="pointer-events-none absolute -bottom-24 -right-12 w-52 h-52 rounded-full blur-3xl opacity-35"
-                  style={{ background: "radial-gradient(circle, rgba(16,185,129,0.5) 0%, transparent 72%)" }}
-                />
-
-                <div className="relative z-10 space-y-6">
-                  {/* Top Row: Brand Mini Emblem + Monthly Summary Pill */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-blue-400 shadow-[0_0_10px_#60a5fa]" />
-                      <span className="text-[11px] font-semibold text-slate-300 tracking-wide">
-                        {isAr ? "المتاح للصرف بأمان" : "Safe to spend"}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setShowWrapped(true)}
-                      className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-[11px] font-semibold text-[#E5C07B] flex items-center gap-1.5 active:scale-95 transition"
-                    >
-                      <span>{isAr ? "ملخص الشهر" : "Summary"}</span>
-                      <ForwardIcon className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Hero Balance Value */}
-                  <div>
-                    <h2 className="text-[36px] font-extrabold tracking-tight leading-none money-val text-white">
+            <div className="space-y-5">
+              {/* Hero Safe-to-Spend Card (Always Deep Charcoal with subtle Radial Blue Glow) */}
+              <div className="rounded-[26px] p-5 bg-[#121926] text-white border border-white/[0.08] relative overflow-hidden space-y-4 shadow-xl">
+                <div className="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full blur-3xl opacity-35" style={{ background: "radial-gradient(circle, rgba(37,99,235,0.75) 0%, transparent 72%)" }} />
+                <div className="relative z-10 flex items-start justify-between">
+                  <div className="space-y-1">
+                    <p className="text-xs text-slate-400">{isAr ? "المتاح للصرف بأمان" : "Safe to spend"}</p>
+                    <div className="text-3xl sm:text-4xl font-semibold tracking-tight money-val pt-1">
                       {fmt(metrics.safeToSpend)}
-                    </h2>
-                    <p className="text-[11px] text-slate-400 mt-2">
-                      {isAr ? "صافي رصيدك المتاح بعد خصم الأقساط والاشتراكات والادخار" : "Available after bills, installments & savings"}
-                    </p>
+                    </div>
+                    <p className="text-[11px] text-slate-400 pt-0.5">{isAr ? "بعد الالتزامات والادخار المحجوز" : "After commitments & reserved savings"}</p>
                   </div>
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.06] flex items-center justify-center text-slate-300">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                </div>
 
-                  {/* 3-Column Metrics Strip */}
-                  <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/[0.09]">
-                    <div>
-                      <p className="text-[10px] text-slate-400">{isAr ? "إجمالي السيولة" : "Liquidity"}</p>
-                      <p className="text-xs font-bold mt-1 text-white money-val">{fmt(metrics.totalLiquidity)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-slate-400">{isAr ? "مصاريف الشهر" : "Spent"}</p>
-                      <p className="text-xs font-bold mt-1 text-rose-400 money-val">{fmt(metrics.totalExpenses)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-slate-400">{isAr ? "التوازن المالي" : "Score"}</p>
-                      <p className="text-xs font-bold mt-1 text-emerald-400">{metrics.healthScore} / 100</p>
-                    </div>
+                <div className="relative z-10">
+                  <button onClick={() => setShowWrapped(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#60A5FA] hover:underline">
+                    <span>{isAr ? "ملخص الشهر" : "Monthly summary"}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="relative z-10 grid grid-cols-3 gap-2 pt-3.5 border-t border-white/[0.08]">
+                  <div>
+                    <p className="text-[10px] text-slate-400">{isAr ? "إجمالي السيولة" : "Total funds"}</p>
+                    <p className="text-xs font-semibold money-val mt-0.5">{fmt(metrics.totalBalance)}</p>
+                  </div>
+                  <div className="border-x border-white/[0.08] px-2">
+                    <p className="text-[10px] text-slate-400">{isAr ? "مصاريف الشهر" : "Spent this month"}</p>
+                    <p className="text-xs font-semibold money-val mt-0.5">{fmt(metrics.totalExpenses)}</p>
+                  </div>
+                  <div className="text-end">
+                    <p className="text-[10px] text-slate-400">{isAr ? "التوازن المالي" : "Balance score"}</p>
+                    <p className="text-xs font-semibold money-val mt-0.5">{metrics.healthScore} / 100</p>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Actions Strip (Clean Monochrome & Brand Accents) */}
-              <div className="grid grid-cols-4 gap-2.5 text-center">
+              {/* 4 Quick Actions Squircles */}
+              <div className="grid grid-cols-4 gap-3 text-center">
                 {[
-                  { label: isAr ? "إضافة" : "Add", icon: Plus, cls: "bg-[#14191F] text-white border-white/10 shadow-md", onClick: () => { setAddSheetTab("manual"); setShowAddSheet(true); } },
-                  { label: isAr ? "مسح AI" : "AI Scan", icon: Sparkles, cls: isDark ? "bg-[#141A22] text-[#E5C07B] border-white/[0.08]" : "bg-white text-[#14191F] border-slate-200/80 shadow-xs", onClick: () => { setAddSheetTab("ai"); setShowAddSheet(true); } },
-                  { label: isAr ? "المحافظ" : "Wallets", icon: Wallet, cls: isDark ? "bg-[#141A22] text-emerald-400 border-white/[0.08]" : "bg-white text-emerald-600 border-slate-200/80 shadow-xs", onClick: () => navigateTo("wallets") },
-                  { label: isAr ? "المحاكي" : "Simulate", icon: Sliders, cls: isDark ? "bg-[#141A22] text-blue-400 border-white/[0.08]" : "bg-white text-blue-600 border-slate-200/80 shadow-xs", onClick: () => navigateTo("simulator") },
-                ].map((act, idx) => {
+                  { label: isAr ? "إضافة" : "Add", icon: Plus, blue: true, onClick: () => { setAddSheetTab("manual"); setShowAddSheet(true); } },
+                  { label: isAr ? "مسح AI" : "AI scan", icon: IconScanAI, blue: false, onClick: () => { setAddSheetTab("ai"); setShowAddSheet(true); } },
+                  { label: isAr ? "المحافظ" : "Wallets", icon: Wallet, blue: false, onClick: () => navigateTo("wallets") },
+                  { label: isAr ? "المحاكي" : "Simulator", icon: IconBars, blue: false, onClick: () => navigateTo("simulator") },
+                ].map((act) => {
                   const Icon = act.icon;
                   return (
-                    <button key={idx} onClick={act.onClick} className="flex flex-col items-center gap-2 active:scale-90 transition">
-                      <div className={`w-14 h-14 rounded-[20px] border flex items-center justify-center ${act.cls}`}>
+                    <button key={act.label} onClick={act.onClick} className="flex flex-col items-center gap-2 active:scale-95 transition">
+                      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${act.blue ? "bg-[#2563EB] border-[#2563EB] text-white shadow-lg shadow-[#2563EB]/30" : surface}`}>
                         <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-[11px] font-bold">{act.label}</span>
+                      <span className="text-[11px] font-medium">{act.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Live Market Pulse (Gold 21/24 & FX — Editorial Minimal Cards) */}
-              {globalSettings?.live_rates_enabled !== false && (
-                <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
+              {/* Market Pulse (نبض السوق) */}
+              {globalSettings?.live_rates_enabled !== false && isFeatureOn("live_rates") && (
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <h3 className="text-xs font-extrabold">{isAr ? "أسعار الذهب والعملات اليوم" : "Live Market Pulse"}</h3>
-                    </div>
-                    <button onClick={() => navigateTo("savings")} className="text-[11px] font-bold text-emerald-600">{isAr ? "أصولي" : "Assets"}</button>
+                    <h2 className="text-sm font-semibold">{isAr ? "نبض السوق" : "Market pulse"}</h2>
+                    <button onClick={() => navigateTo("savings")} className="text-xs font-medium text-[#10B981]">
+                      {isAr ? "أصولي ←" : "My assets →"}
+                    </button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 gap-3">
                     {[
-                      { label: isAr ? "ذهب عيار 21" : "Gold 21K", val: `${data.settings.gold21Rate}`, unit: "EGP", accent: "text-[#D4AF37]" },
-                      { label: isAr ? "ذهب عيار 24" : "Gold 24K", val: `${data.settings.gold24Rate}`, unit: "EGP", accent: "text-[#D4AF37]" },
-                      { label: isAr ? "الدولار USD" : "USD", val: `${data.settings.usdRate}`, unit: "EGP", accent: "text-emerald-500" },
-                      { label: isAr ? "اليورو EUR" : "EUR", val: `${data.settings.eurRate}`, unit: "EGP", accent: "text-blue-500" },
-                    ].map((r, i) => (
-                      <div key={i} className={`p-3 rounded-2xl border ${isDark ? "bg-white/[0.02] border-white/[0.06]" : "bg-[#F7F8FA] border-slate-200/60"}`}>
-                        <p className={`text-[10px] font-semibold ${muted}`}>{r.label}</p>
-                        <p className={`text-sm font-extrabold mt-0.5 money-val ${r.accent}`}>
-                          {r.val} <span className={`text-[9px] font-semibold ${muted}`}>{r.unit}</span>
-                        </p>
-                      </div>
-                    ))}
+                      { title: isAr ? "ذهب 21 / جم" : "Gold 21K / g", val: `${Math.round(data.marketRates?.gold21Egp || 4650).toLocaleString()} EGP`, icon: IconGoldBar },
+                      { title: isAr ? "ذهب 24 / جم" : "Gold 24K / g", val: `${Math.round(data.marketRates?.gold24Egp || 5314).toLocaleString()} EGP`, icon: IconGoldBar },
+                      { title: isAr ? "الدولار" : "US dollar", val: `${Number(data.marketRates?.usdEgp || 50.8).toFixed(2)} EGP`, icon: IconArrowNE },
+                      { title: isAr ? "اليورو" : "Euro", val: `${Number(data.marketRates?.eurEgp || 53.6).toFixed(2)} EGP`, icon: IconArrowNE },
+                    ].map((item) => {
+                      const MIcon = item.icon;
+                      return (
+                        <div key={item.title} className={`p-4 rounded-2xl border space-y-1.5 ${surface}`}>
+                          <div className="flex items-center justify-between">
+                            <span className={`text-[11px] ${muted}`}>{item.title}</span>
+                            <MIcon className="w-4 h-4 text-slate-400" />
+                          </div>
+                          <div className="text-sm font-semibold money-val">{item.val}</div>
+                          <p className={`text-[10px] ${muted}`}>{isAr ? "سعر مباشر" : "Live rate"}</p>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {/* Smart Personalized Financial Advice Card (Dynamic from Real User Data) */}
-              {(() => {
-                const topEntry = Object.entries(metrics.expByCat || {}).sort((a: any, b: any) => b[1] - a[1])[0];
-                let tipTitle = isAr ? "خطوة أهدى النهارده" : "A calmer next step";
-                let tipText = isAr
-                  ? "ابدأ بتسجيل مصاريفك اليومية بانتظام حتى يتمكن ميزان من تحليل عاداتك واقتراح خطة توفير مخصصة لك."
-                  : "Start logging your daily expenses so Mizan can analyze your habits and build a custom savings plan.";
-                if (metrics.safeToSpend < 0) {
-                  tipText = isAr
-                    ? `تنبيه: المتاح للصرف بأمان بالسالب (${fmt(metrics.safeToSpend)}). حاول تقليل المصاريف غير الأساسية مؤقتاً حتى موعد الدخل القادم.`
-                    : `Alert: Your Safe-to-Spend is negative (${fmt(metrics.safeToSpend)}). Pause non-essential spending until your next income.`;
-                } else if (topEntry && metrics.totalExpenses > 0) {
-                  const pct = Math.round((Number(topEntry[1]) / metrics.totalExpenses) * 100);
-                  tipText = isAr
-                    ? `أكبر بند صرف عندك حالياً هو «${catInfo(topEntry[0]).label}» بنسبة ${pct}% (${fmt(Number(topEntry[1]))}). خفضه بنسبة 15% فقط سيوفر لك ${fmt(Math.round(Number(topEntry[1]) * 0.15))} شهرياً.`
-                    : `Your top category is "${catInfo(topEntry[0]).label}" at ${pct}% (${fmt(Number(topEntry[1]))}). Trimming it by 15% saves ${fmt(Math.round(Number(topEntry[1]) * 0.15))}/mo.`;
-                } else if (metrics.savingsRate >= 25) {
-                  tipText = isAr
-                    ? `أداء ممتاز! نسبة ادخارك الحالية ${metrics.savingsRate}%. فكّر في توجيه جزء من الفائض لأصل يحفظ القيمة مثل الذهب في قسم الأصول.`
-                    : `Great job! Your savings rate is ${metrics.savingsRate}%. Consider allocating part of it into Gold or FX assets.`;
-                }
-                return (
-                  <div className={`rounded-[24px] border p-4 flex items-start gap-3 ${surface}`}>
-                    <div className="w-10 h-10 rounded-2xl bg-[#E5C07B]/15 text-[#D4AF37] flex items-center justify-center shrink-0">
-                      <Lightbulb className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <h3 className="text-xs font-display font-extrabold">{tipTitle}</h3>
-                      <p className={`text-[11px] leading-relaxed ${muted}`}>{tipText}</p>
-                    </div>
+              {/* A Calmer Next Step (خطوة أهدى النهارده) */}
+              <div className="space-y-2.5">
+                <h2 className="text-sm font-semibold">{isAr ? "خطوة أهدى النهارده" : "A calmer next step"}</h2>
+                <div className={`p-4 rounded-2xl border flex items-start gap-3 ${isDark ? "bg-[#10B981]/[0.06] border-[#10B981]/25" : "bg-[#10B981]/[0.06] border-[#10B981]/30"}`}>
+                  <MessageSquare className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-semibold">{isAr ? "مساحة صغيرة، فرق واضح" : "Small room. Real clarity."}</h3>
+                    <p className={`text-[11px] leading-relaxed ${muted}`}>
+                      {topExpenseEntry && metrics.totalExpenses > 0
+                        ? isAr
+                          ? `أكبر بند صرف هذا الشهر هو «${catInfo(topExpenseEntry[0]).label}» (${Math.round((Number(topExpenseEntry[1]) / metrics.totalExpenses) * 100)}%). تحديد سقف أسبوعي بسيط يساعدك توفّر بهدوء.`
+                          : `Your top category is ${catInfo(topExpenseEntry[0]).label} (${Math.round((Number(topExpenseEntry[1]) / metrics.totalExpenses) * 100)}%). Set a simple weekly limit for calmer spending.`
+                        : isAr
+                        ? "ابدأ بتسجيل أول مصروف أو دخل لتظهر لك تحليلات ونصائح مخصصة حسب أرقامك."
+                        : "Log your first expense or income to unlock personalized insights."}
+                    </p>
                   </div>
-                );
-              })()}
+                </div>
+              </div>
 
-              {/* Weekly Emerald Bar Chart (الأسبوع في أرقام — Brand Guidelines & 2.pdf) */}
-              {(() => {
-                const days = Array.from({ length: 7 }).map((_, idx) => {
-                  const d = new Date();
-                  d.setDate(d.getDate() - (6 - idx));
-                  const key = d.toISOString().slice(0, 10);
-                  const sum = (data.transactions || [])
-                    .filter((t: any) => t.type === "expense" && t.date === key)
-                    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-                  const letter = ["S", "M", "T", "W", "T", "F", "S"][d.getDay()];
-                  return { letter, sum };
-                });
-                const weekTotal = days.reduce((s, d) => s + d.sum, 0);
-                const maxVal = Math.max(1, ...days.map((d) => d.sum));
-                return (
-                  <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-semibold">{isAr ? "الأسبوع في أرقام" : "This Week"}</h3>
-                      <span className="text-xs font-semibold money-val">{fmt(weekTotal)}</span>
-                    </div>
-                    <div className="h-24 flex items-end justify-between gap-2 pt-2" dir="ltr">
-                      {days.map((d, i) => {
-                        const pct = d.sum > 0 ? Math.max(16, Math.round((d.sum / maxVal) * 100)) : 12;
-                        return (
-                          <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                            <div
-                              className={`w-full rounded-t-lg transition-all ${d.sum > 0 ? "bg-[#10B981]" : isDark ? "bg-white/10" : "bg-slate-200"}`}
-                              style={{ height: `${pct}%` }}
-                            />
-                            <span className={`text-[10px] font-medium ${muted}`}>{d.letter}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Visual SVG Donut Chart for User Expenses */}
+              {/* Monthly Expenses Donut Chart (01-home-detail.png) */}
               {Object.keys(metrics.expByCat || {}).length > 0 && (() => {
-                const entries = Object.entries(metrics.expByCat).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5);
+                const entries = Object.entries(metrics.expByCat).sort((a: any, b: any) => b[1] - a[1]).slice(0, 4);
                 const total = Math.max(1, metrics.totalExpenses);
-                const hexColors = ["#10B981", "#2563EB", "#E5C07B", "#F43F5E", "#8B5CF6"];
+                const hexColors = ["#10B981", "#2563EB", "#64748B", "#CBD5E1"];
                 let acc = 0;
                 const radius = 38;
                 const circ = 2 * Math.PI * radius;
                 return (
-                  <div className={`rounded-[24px] border p-4 space-y-4 ${surface}`}>
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-display font-extrabold">{isAr ? "الرسم البياني لمصاريفك" : "Expense Analytics"}</h3>
-                      <span className={`text-[11px] font-bold money-val ${muted}`}>{fmt(metrics.totalExpenses)}</span>
+                      <h2 className="text-sm font-semibold">{isAr ? `مصاريف ${new Date().toLocaleDateString("ar-EG", { month: "long" })}` : `${new Date().toLocaleDateString("en-US", { month: "long" })} expenses`}</h2>
+                      <button onClick={() => setShowWrapped(true)} className="text-xs font-medium text-[#10B981]">{isAr ? "ملخص الشهر ←" : "Summary →"}</button>
                     </div>
-                    <div className="flex items-center gap-5">
+                    <div className={`p-5 rounded-2xl border flex items-center justify-between gap-4 ${surface}`}>
+                      <div className="space-y-2.5 flex-1">
+                        {entries.map(([cat, val]: any, i) => (
+                          <div key={cat} className="flex items-center gap-2 text-xs">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: hexColors[i % hexColors.length] }} />
+                            <span className="truncate">{catInfo(cat).label}</span>
+                            <span className="font-semibold money-val ms-auto">{Math.round((Number(val) / total) * 100)}%</span>
+                          </div>
+                        ))}
+                      </div>
                       <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
                         <svg width="112" height="112" viewBox="0 0 100 100" className="-rotate-90">
-                          <circle cx="50" cy="50" r={radius} fill="none" stroke={isDark ? "#1F2937" : "#F1F5F9"} strokeWidth="12" />
+                          <circle cx="50" cy="50" r={radius} fill="none" stroke={isDark ? "#1E2530" : "#E2E8F0"} strokeWidth="11" />
                           {entries.map(([cat, val]: any, i) => {
                             const frac = Number(val) / total;
                             const dashLen = frac * circ;
                             const offset = -acc * circ;
                             acc += frac;
-                            return (
-                              <circle
-                                key={cat}
-                                cx="50"
-                                cy="50"
-                                r={radius}
-                                fill="none"
-                                stroke={hexColors[i % hexColors.length]}
-                                strokeWidth="12"
-                                strokeDasharray={`${dashLen} ${circ}`}
-                                strokeDashoffset={offset}
-                                strokeLinecap="butt"
-                              />
-                            );
+                            return <circle key={cat} cx="50" cy="50" r={radius} fill="none" stroke={hexColors[i % hexColors.length]} strokeWidth="11" strokeDasharray={`${dashLen} ${circ}`} strokeDashoffset={offset} />;
                           })}
                         </svg>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                          <span className="text-[10px] font-bold text-slate-400">{entries.length}</span>
-                          <span className="text-[9px] text-slate-400">{isAr ? "فئات" : "cats"}</span>
+                        <div className="absolute text-center">
+                          <div className="text-sm font-semibold money-val">{Math.round(metrics.totalExpenses).toLocaleString()}</div>
+                          <div className="text-[10px] text-slate-400">{cur}</div>
                         </div>
                       </div>
-                      <div className="flex-1 space-y-2 min-w-0">
-                        {entries.map(([cat, val]: any, i) => {
-                          const pct = Math.round((Number(val) / total) * 100);
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Weekly Emerald Bar Chart (الأسبوع في أرقام) */}
+              {(() => {
+                const days = Array.from({ length: 7 }).map((_, idx) => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (6 - idx));
+                  const key = d.toISOString().slice(0, 10);
+                  const sum = (data.transactions || []).filter((t: any) => t.type === "expense" && t.date === key).reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+                  return { letter: ["S", "M", "T", "W", "T", "F", "S"][d.getDay()], sum };
+                });
+                const weekTotal = days.reduce((s, d) => s + d.sum, 0);
+                const maxVal = Math.max(1, ...days.map((d) => d.sum));
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-semibold">{isAr ? "الأسبوع في أرقام" : "This week in numbers"}</h2>
+                      <span className="text-xs font-medium text-[#10B981]">{isAr ? "آخر ٧ أيام" : "Last 7 days"}</span>
+                    </div>
+                    <div className={`p-5 rounded-2xl border space-y-4 ${surface}`}>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className={muted}>{isAr ? "إجمالي الأسبوع" : "Weekly total"}</span>
+                        <span className="text-sm font-semibold money-val">{fmt(weekTotal)}</span>
+                      </div>
+                      <div className="h-28 flex items-end justify-between gap-2.5 pt-2" dir="ltr">
+                        {days.map((d, i) => {
+                          const pct = d.sum > 0 ? Math.max(18, Math.round((d.sum / maxVal) * 100)) : 14;
                           return (
-                            <div key={cat} className="flex items-center justify-between gap-2 text-[11px]">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: hexColors[i % hexColors.length] }} />
-                                <span className="font-semibold truncate">{catInfo(cat).label}</span>
-                              </div>
-                              <span className="font-bold shrink-0 money-val">{pct}%</span>
+                            <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                              <div className={`w-full rounded-t-lg ${d.sum > 0 ? "bg-[#10B981]" : isDark ? "bg-white/10" : "bg-slate-200"}`} style={{ height: `${pct}%` }} />
+                              <span className={`text-[10px] ${muted}`}>{d.letter}</span>
                             </div>
                           );
                         })}
@@ -1407,90 +1444,58 @@ export default function DashboardPage() {
                 );
               })()}
 
-              {/* Visual Spending Pulse (Segmented Progress Bar) */}
-              {Object.keys(metrics.expByCat || {}).length > 0 && (
-                <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-extrabold">{isAr ? "توزيع مصاريفك" : "Spending Breakdown"}</h3>
-                    <span className={`text-[11px] font-bold money-val ${muted}`}>{fmt(metrics.totalExpenses)}</span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5 bg-slate-500/15">
-                    {Object.entries(metrics.expByCat)
-                      .sort((a: any, b: any) => b[1] - a[1])
-                      .slice(0, 4)
-                      .map(([cat, val]: any, i) => {
-                        const pct = Math.max(6, Math.round((val / Math.max(1, metrics.totalExpenses)) * 100));
-                        const barColors = ["bg-emerald-500", "bg-blue-500", "bg-[#D4AF37]", "bg-rose-500"];
-                        return <div key={cat} className={`h-full ${barColors[i % barColors.length]}`} style={{ width: `${pct}%` }} />;
-                      })}
-                  </div>
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    {Object.entries(metrics.expByCat)
-                      .sort((a: any, b: any) => b[1] - a[1])
-                      .slice(0, 4)
-                      .map(([cat, val]: any, i) => {
-                        const dots = ["bg-emerald-500", "bg-blue-500", "bg-[#D4AF37]", "bg-rose-500"];
-                        return (
-                          <div key={cat} className="flex items-center gap-1.5 text-[11px]">
-                            <span className={`w-2 h-2 rounded-full ${dots[i % dots.length]}`} />
-                            <span className={muted}>{catInfo(cat).label}:</span>
-                            <strong className="money-val">{fmt(val)}</strong>
-                          </div>
-                        );
-                      })}
+              {/* 1-Tap Quick Presets (تسجيل بضغطة واحدة) */}
+              {isFeatureOn("quick_presets") && (
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-semibold">{isAr ? "تسجيل بضغطة واحدة" : "1-tap quick log"}</h2>
+                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    {(data.quickPresets || []).map((qp: any) => (
+                      <button
+                        key={qp.id}
+                        onClick={() => logQuickPreset(qp)}
+                        className={`px-4 py-3 rounded-2xl border text-xs font-medium flex items-center gap-2 shrink-0 active:scale-95 transition ${surface}`}
+                      >
+                        {qp.category === "مواصلات" ? <Car className="w-4 h-4 text-[#10B981]" /> : qp.category === "أكل وشرب" ? <Utensils className="w-4 h-4 text-[#10B981]" /> : <Coffee className="w-4 h-4 text-[#10B981]" />}
+                        <span>{isAr ? qp.label : (qp.label === "قهوة" ? "Coffee" : qp.label === "مواصلات" ? "Transport" : qp.label === "غدا" ? "Lunch" : qp.label)} · {qp.amount}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
 
-              {/* 1-Tap Quick Expense Presets (Crisp Vector Icons) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-xs font-extrabold flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>{isAr ? "تسجيل سريع بضغطة" : "1-Tap Quick Log"}</span>
-                  </h3>
-                </div>
-                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                  {(data.quickPresets || []).map((qp: any) => {
-                    const ci = catInfo(qp.category);
-                    return (
-                      <button key={qp.id} onClick={() => logQuickPreset(qp)} className={`px-3.5 py-2.5 rounded-2xl border shrink-0 flex items-center gap-2 text-xs font-bold active:scale-95 transition ${surface}`}>
-                        <ci.Icon className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>{isAr ? qp.label : (qp.label === "قهوة" ? "Coffee" : qp.label === "مواصلات" ? "Transport" : qp.label === "غدا" ? "Lunch" : qp.label)}</span>
-                        <span className="text-rose-500 font-extrabold money-val">{fmt(qp.amount)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Recent Activity Card */}
-              <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
+              {/* Recent Transactions (أحدث المعاملات) */}
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-extrabold">{isAr ? "أحدث المعاملات" : "Recent Activity"}</h3>
-                  <button onClick={() => navigateTo("transactions")} className="text-xs font-bold text-emerald-600">{isAr ? "عرض الكل" : "See All"}</button>
+                  <h2 className="text-sm font-semibold">{isAr ? "أحدث المعاملات" : "Recent activity"}</h2>
+                  <button onClick={() => navigateTo("transactions")} className="text-xs font-medium text-[#10B981]">{isAr ? "عرض الكل ←" : "View all →"}</button>
                 </div>
                 {data.transactions.length === 0 ? (
-                  <div className="py-7 text-center space-y-2">
-                    <p className={`text-xs ${muted}`}>{isAr ? "لا توجد معاملات بعد. اضغط على زر (+) المضيء بالأسفل للبدء." : "No transactions yet. Tap (+) below."}</p>
+                  <div className={`p-6 rounded-2xl border text-center space-y-3 ${surface}`}>
+                    <div className="w-12 h-12 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center"><Wallet className="w-6 h-6" /></div>
+                    <h3 className="text-sm font-semibold">{isAr ? "أول خطوة تبدأ بمعاملة." : "Start with your first transaction."}</h3>
+                    <p className={`text-xs ${muted}`}>{isAr ? "لما تسجّل أول مصروف أو دخل، هتبدأ صورتك المالية تظهر هنا." : "Log an expense or income to see your clarity."}</p>
+                    <button onClick={() => { setAddSheetTab("manual"); setShowAddSheet(true); }} className="px-5 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">
+                      {isAr ? "إضافة أول معاملة" : "Add first transaction"}
+                    </button>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-500/10">
-                    {data.transactions.slice(0, 5).map((t: any) => {
-                      const ci = catInfo(t.category);
+                  <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
+                    {data.transactions.slice(0, 5).map((tx: any) => {
+                      const c = catInfo(tx.category);
+                      const CIcon = c.icon;
                       return (
-                        <div key={t.id} className="py-3 flex items-center justify-between gap-3">
+                        <div key={tx.id} className="p-3.5 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${ci.color}`}>
-                              <ci.Icon className="w-4 h-4" />
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isDark ? "bg-white/[0.05] text-[#10B981]" : "bg-[#F7F8FA] text-[#10B981]"}`}>
+                              <CIcon className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-extrabold truncate">{t.notes || ci.label}</p>
-                              <p className={`text-[11px] ${muted}`}>{ci.label} • {t.date}</p>
+                              <p className="text-xs font-semibold truncate">{tx.notes || c.label}</p>
+                              <p className={`text-[11px] ${muted}`}>{tx.date}</p>
                             </div>
                           </div>
-                          <span className={`text-xs font-extrabold shrink-0 money-val ${t.type === "income" ? "text-emerald-500" : "text-rose-500"}`}>
-                            {t.type === "income" ? "+" : "-"}{fmt(t.amount, t.currency)}
+                          <span className={`text-xs font-semibold money-val shrink-0 ${tx.type === "income" ? "text-[#10B981]" : ""}`}>
+                            {tx.type === "income" ? "+" : "-"}{fmt(tx.amount, tx.currency)}
                           </span>
                         </div>
                       );
@@ -1499,167 +1504,273 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              {/* Free User Upgrade Card (Brand Charcoal + Gold Accent) */}
+              {/* Mizan Plus Card for Free Users (01-home-free.png) */}
               {!isPlus && (
-                <button onClick={() => navigateTo("plus")} className="w-full p-4 rounded-[24px] bg-[#14191F] border border-[#E5C07B]/35 text-white flex items-center justify-between active:scale-[0.98] transition shadow-lg">
-                  <div className="flex items-center gap-3 text-start">
-                    <div className="w-10 h-10 rounded-2xl bg-[#E5C07B]/15 text-[#E5C07B] flex items-center justify-center"><Crown className="w-5 h-5" /></div>
-                    <div>
-                      <p className="text-xs font-extrabold text-[#E5C07B]">{isAr ? "ميزان بلس — تجربة كاملة بدون إعلانات" : "Mizan Plus — Full Ad-Free Power"}</p>
-                      <p className="text-[11px] text-slate-400">{isAr ? "ذكاء اصطناعي + مسح فواتير + تقارير PDF + الزكاة" : "AI Advisor + Receipt OCR + Pro PDF"}</p>
-                    </div>
+                <div className={`p-5 rounded-2xl border space-y-3.5 ${surface}`}>
+                  <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#E5C07B]/15 text-[#E5C07B] text-[10px] font-semibold">MIZAN PLUS</span>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold">{isAr ? "مساحة أكبر لفهم فلوسك." : "More clarity for your money."}</h3>
+                    <p className={`text-xs ${muted}`}>{isAr ? "مستشارك الذكي، تسجيل بالصوت، ومسح الفواتير." : "AI advisor, voice entry, and receipt OCR."}</p>
                   </div>
-                  <ForwardIcon className="w-5 h-5 text-[#E5C07B]" />
-                </button>
+                  <button onClick={() => navigateTo("plus")} className="w-full py-3 rounded-xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold active:scale-95 transition">
+                    {isAr ? "اكتشف Plus" : "Explore Plus"}
+                  </button>
+                </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* ==================== 2. TRANSACTIONS SCREEN ==================== */}
+          {/* ==================== 2. TRANSACTIONS SCREEN (02-ledger-dark-ar.png) ==================== */}
           {view === "transactions" && (
             <div className="space-y-4">
-              <div className="flex gap-2">
-                <input value={txSearch} onChange={(e) => setTxSearch(e.target.value)} placeholder={isAr ? "بحث في المعاملات..." : "Search..."} className={`flex-1 px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
-                <select value={txTypeFilter} onChange={(e) => setTxTypeFilter(e.target.value)} className={`px-3 py-3 rounded-2xl border text-xs font-bold ${inputCls}`}>
-                  <option value="all">{isAr ? "الكل" : "All"}</option>
-                  <option value="expense">{isAr ? "مصروف" : "Expense"}</option>
-                  <option value="income">{isAr ? "دخل" : "Income"}</option>
-                </select>
+              <h1 className="text-2xl font-semibold">{isAr ? "كل حركة، واضحة." : "Your activity"}</h1>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-3.5" />
+                <input
+                  value={txSearch}
+                  onChange={(e) => setTxSearch(e.target.value)}
+                  placeholder={isAr ? "ابحث عن معاملة أو ملاحظة" : "Search transactions"}
+                  className={`w-full ps-10 pe-4 py-3 rounded-2xl border text-xs focus:outline-none ${inputCls}`}
+                />
               </div>
 
-              <div className={`rounded-[24px] border p-4 divide-y divide-slate-500/10 ${surface}`}>
-                {data.transactions.length === 0 ? (
-                  <p className={`py-8 text-center text-xs ${muted}`}>{isAr ? "لا توجد معاملات مسجلة." : "No transactions."}</p>
-                ) : (
-                  data.transactions
-                    .filter((t: any) => (txTypeFilter === "all" || t.type === txTypeFilter) && (!txSearch || `${t.notes} ${t.category}`.toLowerCase().includes(txSearch.toLowerCase())))
-                    .map((t: any) => {
-                      const ci = catInfo(t.category);
-                      return (
-                        <div key={t.id} className="py-3 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${ci.color}`}><ci.Icon className="w-4 h-4" /></div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-extrabold truncate">{t.notes || ci.label}</p>
-                              <p className={`text-[11px] ${muted}`}>{ci.label} • {t.date}</p>
-                            </div>
+              <div className={`grid grid-cols-3 p-1 rounded-2xl border ${surface}`}>
+                {[
+                  { id: "all", label: isAr ? "الكل" : "All" },
+                  { id: "expense", label: isAr ? "مصروف" : "Expenses" },
+                  { id: "income", label: isAr ? "دخل" : "Income" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setTxTypeFilter(f.id)}
+                    className={`py-2 rounded-xl text-xs font-semibold transition ${txTypeFilter === f.id ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117] shadow-xs") : muted}`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`p-4 rounded-2xl border flex items-center justify-between ${surface}`}>
+                <span className={`text-xs ${muted}`}>{isAr ? "مصاريف الشهر" : "Spent this month"}</span>
+                <span className="text-lg font-semibold money-val">{fmt(metrics.totalExpenses)}</span>
+              </div>
+
+              <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
+                {data.transactions
+                  .filter((tx: any) => {
+                    if (txTypeFilter !== "all" && tx.type !== txTypeFilter) return false;
+                    if (txSearch && !(tx.notes || "").toLowerCase().includes(txSearch.toLowerCase()) && !catInfo(tx.category).label.toLowerCase().includes(txSearch.toLowerCase())) return false;
+                    return true;
+                  })
+                  .map((tx: any) => {
+                    const c = catInfo(tx.category);
+                    const CIcon = c.icon;
+                    return (
+                      <div key={tx.id} className="p-3.5 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isDark ? "bg-white/[0.05] text-[#10B981]" : "bg-[#F7F8FA] text-[#10B981]"}`}>
+                            <CIcon className="w-4 h-4" />
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className={`text-xs font-extrabold money-val ${t.type === "income" ? "text-emerald-500" : "text-rose-500"}`}>
-                              {t.type === "income" ? "+" : "-"}{fmt(t.amount, t.currency)}
-                            </span>
-                            <button
-                              onClick={() => {
-                                const prev = data;
-                                persistData({ ...data, transactions: data.transactions.filter((x: any) => x.id !== t.id) });
-                                showToast(isAr ? "تم حذف المعاملة" : "Deleted", prev);
-                              }}
-                              className="p-1.5 text-slate-400 active:text-rose-500"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold truncate">{tx.notes || c.label}</p>
+                            <p className={`text-[11px] ${muted}`}>{tx.date}</p>
                           </div>
                         </div>
-                      );
-                    })
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className={`text-xs font-semibold money-val ${tx.type === "income" ? "text-[#10B981]" : ""}`}>
+                            {tx.type === "income" ? "+" : "-"}{fmt(tx.amount, tx.currency)}
+                          </span>
+                          <button
+                            onClick={() => {
+                              setUndoSnapshot(data);
+                              const wallets = data.wallets.map((w: any) => (w.id === tx.walletId ? { ...w, balance: Number(w.balance) + (tx.type === "income" ? -Number(tx.amount) : Number(tx.amount)) } : w));
+                              persistData({ ...data, wallets, transactions: data.transactions.filter((x: any) => x.id !== tx.id) });
+                              showToast(isAr ? "تم حذف المعاملة" : "Transaction deleted");
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                {data.transactions.length === 0 && (
+                  <p className={`p-6 text-center text-xs ${muted}`}>{isAr ? "لا توجد معاملات مسجلة بعد." : "No transactions yet."}</p>
                 )}
               </div>
 
-              {/* Recurring */}
-              <div className={`rounded-[24px] border p-4 space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><RefreshCw className="w-4 h-4 text-blue-500" /> {isAr ? "المعاملات المتكررة (المرتب / الإيجار)" : "Recurring Transactions"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!Number(recForm.amount)) return; persistData({ ...data, recurring: [...(data.recurring || []), { id: `r_${Date.now()}`, ...recForm, amount: Number(recForm.amount), lastRunMonth: "" }] }); setRecForm({ ...recForm, amount: "", notes: "" }); showToast(isAr ? "تمت الجدولة" : "Scheduled"); }} className="space-y-2">
+              {/* Recurring Transactions */}
+              <div className="space-y-2.5 pt-2">
+                <h2 className="text-sm font-semibold">{isAr ? "المعاملات المتكررة" : "Recurring"}</h2>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!Number(recForm.amount)) return;
+                    persistData({ ...data, recurring: [...(data.recurring || []), { id: `rec_${Date.now()}`, ...recForm, amount: Number(recForm.amount) }] });
+                    setRecForm({ ...recForm, amount: "", notes: "" });
+                    showToast(isAr ? "تمت الإضافة للمعاملات المتكررة ✓" : "Added recurring item ✓");
+                  }}
+                  className={`p-4 rounded-2xl border space-y-2.5 ${surface}`}
+                >
                   <div className="grid grid-cols-2 gap-2">
-                    <select value={recForm.type} onChange={(e) => setRecForm({ ...recForm, type: e.target.value })} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="income">{isAr ? "دخل شهري" : "Income"}</option><option value="expense">{isAr ? "مصروف شهري" : "Expense"}</option></select>
+                    <select value={recForm.type} onChange={(e) => setRecForm({ ...recForm, type: e.target.value })} className={`px-3 py-2.5 rounded-xl border text-xs font-medium ${inputCls}`}>
+                      <option value="expense">{isAr ? "مصروف شهري" : "Monthly Expense"}</option>
+                      <option value="income">{isAr ? "دخل شهري" : "Monthly Income"}</option>
+                    </select>
                     <input type="number" value={recForm.amount} onChange={(e) => setRecForm({ ...recForm, amount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
                   </div>
                   <div className="flex gap-2">
-                    <input value={recForm.notes} onChange={(e) => setRecForm({ ...recForm, notes: e.target.value })} placeholder={isAr ? "الوصف (مرتب / إيجار)" : "Label"} className={`flex-1 px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                    <button className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">{isAr ? "حفظ" : "Save"}</button>
+                    <input value={recForm.notes} onChange={(e) => setRecForm({ ...recForm, notes: e.target.value })} placeholder={isAr ? "مثال: إيجار الشقة" : "e.g. Monthly rent"} className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                    <button className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold shrink-0">{isAr ? "إضافة" : "Add"}</button>
                   </div>
                 </form>
-              </div>
-            </div>
-          )}
-
-          {/* ==================== 3. AI ADVISOR SCREEN ==================== */}
-          {view === "copilot" && (
-            <div className={`rounded-[24px] border p-4 space-y-4 ${surface}`}>
-              {!isPlus ? (
-                <div className="py-10 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-amber-500/15 text-amber-500 mx-auto flex items-center justify-center"><Lock className="w-7 h-7" /></div>
-                  <h3 className="text-base font-extrabold">{isAr ? "المستشار الذكي حصري لباقة Plus" : "AI Advisor is Plus Only"}</h3>
-                  <p className={`text-xs ${muted}`}>{isAr ? "اشترك في Plus للدردشة مع مستشارك المالي وتحليل مصاريفك." : "Upgrade to chat with your AI financial advisor."}</p>
-                  <button onClick={() => navigateTo("plus")} className="px-6 py-3 rounded-2xl bg-amber-500 text-slate-950 text-xs font-extrabold">{isAr ? "عرض باقات Plus" : "View Plus Plans"}</button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2.5 pb-2 border-b border-slate-500/10">
-                    <div className="w-9 h-9 rounded-2xl bg-blue-600 text-white flex items-center justify-center"><Bot className="w-5 h-5" /></div>
-                    <div>
-                      <h3 className="text-sm font-extrabold">{isAr ? "المستشار الذكي ميزان AI" : "Mizan AI Advisor"}</h3>
-                      <p className={`text-[10px] ${muted}`}>{isAr ? "متصل ببياناتك المالية لحظياً" : "Live connected"}</p>
+                {(data.recurring || []).map((r: any) => (
+                  <div key={r.id} className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs ${surface}`}>
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center"><Calendar className="w-4 h-4" /></div>
+                      <div><p className="font-semibold">{r.notes || r.category}</p><p className={`text-[10px] ${muted}`}>{isAr ? "شهري" : "Monthly"}</p></div>
                     </div>
+                    <span className="font-semibold money-val">{r.type === "income" ? "+" : "-"}{fmt(r.amount)}</span>
                   </div>
-                  <div className="space-y-2.5 min-h-[260px] max-h-[50vh] overflow-y-auto">
-                    {chatHistory.length === 0 && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {[
-                          isAr ? "كيف أوفر أكتر الشهر ده؟" : "How can I save more?",
-                          isAr ? "رتب لي خطة لسداد ديوني" : "Debt payoff plan",
-                          isAr ? "هل وضعي المالي آمن؟" : "Is my budget safe?",
-                        ].map((q) => (
-                          <button key={q} onClick={() => setChatInput(q)} className={`px-3 py-2 rounded-xl border text-xs font-bold ${surface}`}>{q}</button>
-                        ))}
-                      </div>
-                    )}
-                    {chatHistory.map((m, i) => (
-                      <div key={i} className={`p-3.5 rounded-2xl text-xs whitespace-pre-wrap leading-relaxed ${m.role === "user" ? "bg-blue-600 text-white ms-8" : isDark ? "bg-white/5 me-6" : "bg-slate-100 me-6"}`}>
-                        {m.text}
-                      </div>
-                    ))}
-                  </div>
-                  <form onSubmit={async (e) => { e.preventDefault(); if (!chatInput.trim()) return; const msg = chatInput.trim(); setChatHistory((p) => [...p, { role: "user", text: msg }]); setChatInput(""); setChatBusy(true); try { const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: msg, context: { currency: cur, ...metrics }, lang }) }); const json = await res.json(); setChatHistory((p) => [...p, { role: "ai", text: json?.reply || json?.error || "Error" }]); } finally { setChatBusy(false); } }} className="flex gap-2">
-                    <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder={isAr ? "اسأل مستشارك المالي..." : "Ask anything..."} className={`flex-1 px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
-                    <button disabled={chatBusy} className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 active:scale-90 transition">
-                      <Send className="w-4 h-4" />
-                    </button>
-                  </form>
-                </>
+                ))}
+              </div>
+              {globalSettings?.privacy_policy_url && (
+                <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#10B981]">
+                  <span>{isAr ? "فتح سياسة الخصوصية الكاملة ↗" : "Open full privacy policy ↗"}</span>
+                </a>
               )}
             </div>
           )}
 
-          {/* ==================== 4. MORE / HUB (MODERN BENTO GRID DESIGN) ==================== */}
+          {/* ==================== 3. AI ADVISOR (03-advisor-dark-ar.png & 06-ai-locked.png) ==================== */}
+          {view === "copilot" && (
+            !isPlus ? (
+              <div className="py-12 text-center space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-[#10B981]/12 text-[#10B981] mx-auto flex items-center justify-center"><Lock className="w-7 h-7" /></div>
+                <div className="space-y-1.5">
+                  <h1 className="text-2xl font-semibold">{isAr ? "وضوح أكثر مع Plus." : "More clarity with Plus."}</h1>
+                  <p className={`text-xs ${muted}`}>{isAr ? "اسأل عن مصروفك، حلّل فواتيرك، وسجّل بصوتك." : "Ask about spending, scan receipts, and log by voice."}</p>
+                </div>
+                <div className={`p-4 rounded-2xl border text-start space-y-1 ${surface}`}>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">{isAr ? "المستشار الشخصي" : "Personal AI Advisor"}</h3>
+                    <span className="px-2 py-0.5 rounded bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">PLUS</span>
+                  </div>
+                  <p className={`text-xs ${muted}`}>{isAr ? "إجابات مبنية على معاملاتك المسجلة." : "Answers grounded in your real numbers."}</p>
+                </div>
+                <button onClick={() => navigateTo("plus")} className="w-full py-3.5 rounded-2xl bg-[#E5C07B] text-[#0D1117] text-sm font-semibold">
+                  {isAr ? "اكتشف مميزات Plus" : "Explore Plus Features"}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h1 className="text-2xl font-semibold">{isAr ? "نفهمها سوا." : "Your money, explained."}</h1>
+                    <p className={`text-xs mt-0.5 ${muted}`}>{isAr ? "اسأل عن مصروفك وخططك، بكلام بسيط." : "Ask about your spending and goals."}</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">PLUS</span>
+                </div>
+
+                <div className="space-y-3 min-h-[260px]">
+                  {chatHistory.length === 0 && (
+                    <div className={`p-4 rounded-2xl border space-y-2 ${surface}`}>
+                      <p className="text-xs font-semibold text-[#10B981] flex items-center gap-1.5"><MessageSquare className="w-4 h-4" /> Mizan AI</p>
+                      <p className={`text-xs leading-relaxed ${muted}`}>
+                        {isAr ? "أهلاً بك! اسألني أي سؤال عن مصاريفك، ميزانيتك، أو كيف توفّر أكثر هذا الشهر." : "Hello! Ask me anything about your expenses, budget, or savings goals."}
+                      </p>
+                    </div>
+                  )}
+                  {chatHistory.map((m, i) => (
+                    <div key={i} className={`p-4 rounded-2xl text-xs leading-relaxed ${m.role === "user" ? "bg-[#133A2E] text-white ms-6" : `${surface} border me-4`}`}>
+                      {m.role === "ai" && <p className="text-[11px] font-semibold text-[#10B981] mb-1.5">Mizan AI</p>}
+                      <p className="whitespace-pre-wrap">{m.text}</p>
+                    </div>
+                  ))}
+                  {chatBusy && <p className="text-xs text-[#10B981] animate-pulse">{isAr ? "جاري التحليل..." : "Thinking..."}</p>}
+                </div>
+
+                <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                  {[
+                    isAr ? "راجع ميزانيتي" : "Review my budget",
+                    isAr ? "أقدر أوفّر أكثر الشهر ده؟" : "Can I save more this month?",
+                    isAr ? "القسط الجاي" : "My next installment",
+                  ].map((q) => (
+                    <button key={q} onClick={() => setChatInput(q)} className={`px-3.5 py-2 rounded-xl border text-[11px] font-medium shrink-0 ${surface}`}>{q}</button>
+                  ))}
+                </div>
+
+                <p className={`text-[10px] text-center ${muted}`}>{isAr ? "قد يخطئ الذكاء الاصطناعي. راجع الأرقام المهمة." : "AI can make mistakes. Review important figures."}</p>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const msg = chatInput.trim();
+                    if (!msg || chatBusy) return;
+                    setChatInput("");
+                    setChatHistory((prev) => [...prev, { role: "user", text: msg }]);
+                    setChatBusy(true);
+                    try {
+                      const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: msg, context: { currency: cur, ...metrics }, lang }) });
+                      const json = await res.json();
+                      setChatHistory((prev) => [...prev, { role: "ai", text: json?.reply || json?.error || "Error" }]);
+                    } finally { setChatBusy(false); }
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <div className="relative flex-1 min-w-0">
+                    <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder={isAr ? "اكتب سؤالك هنا..." : "Type your question..."} className={`w-full ps-4 pe-10 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+                        if (!SR) { showToast(isAr ? "التسجيل الصوتي غير مدعوم هنا" : "Voice not supported"); return; }
+                        const rec = new SR();
+                        rec.lang = isAr ? "ar-EG" : "en-US";
+                        rec.onresult = (ev: any) => setChatInput((prev) => `${prev ? prev + " " : ""}${ev.results[0][0].transcript}`);
+                        rec.start();
+                      }}
+                      className="absolute end-3 top-2.5 text-slate-400 hover:text-[#10B981]"
+                    >
+                      <Mic className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <button disabled={chatBusy} className="w-11 h-11 rounded-2xl bg-[#10B981] text-[#0D1117] flex items-center justify-center shrink-0 active:scale-95 transition">
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
+            )
+          )}
+
+          {/* ==================== 4. MORE / HUB SCREEN (04-hub-dark-ar.png & 04-hub-free.png) ==================== */}
           {view === "hub" && (
             <div className="space-y-5">
-              {/* 2-Column Editorial Bento Cards */}
+              <div>
+                <h1 className="text-2xl font-semibold">{isAr ? "كل حاجة في مكانها." : "Everything in balance."}</h1>
+                <p className={`text-xs mt-1 ${muted}`}>{isAr ? "أدوات بسيطة لصورة مالية أوضح." : "Your tools for a clearer financial life."}</p>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { id: "wallets", title: isAr ? "المحافظ والتحويل" : "Wallets", sub: fmt(metrics.totalLiquidity), icon: Wallet, tint: "from-blue-600/15 to-blue-600/5 text-blue-500 border-blue-500/20" },
-                  { id: "debts", title: isAr ? "الديون والفواتير" : "Debts & Split", sub: isAr ? `عليا ${fmt(metrics.debtsOwe)}` : fmt(metrics.debtsOwe), icon: Users, tint: "from-rose-600/15 to-rose-600/5 text-rose-500 border-rose-500/20" },
-                  { id: "obligations", title: isAr ? "الأقساط والاشتراكات" : "Bills & Subs", sub: isAr ? "اشتراكات سريعة" : "Quick Subs", icon: CalendarClock, tint: "from-amber-500/15 to-amber-500/5 text-amber-500 border-amber-500/20" },
-                  { id: "savings", title: isAr ? "الأصول والزكاة" : "Gold & Zakat", sub: fmt(metrics.goalsSaved + metrics.assetsVal), icon: PiggyBank, tint: "from-emerald-500/15 to-emerald-500/5 text-emerald-500 border-emerald-500/20" },
-                  { id: "tools", title: isAr ? "الجمعيات والسفر" : "Gam'eya & Trips", sub: isAr ? "تحديات التوفير" : "Challenges", icon: Trophy, tint: "from-purple-500/15 to-purple-500/5 text-purple-500 border-purple-500/20" },
-                  { id: "simulator", title: isAr ? "محاكي القرارات" : "Simulator", sub: isAr ? "ساعات الشغل" : "Work-Hours", icon: Sliders, tint: "from-indigo-500/15 to-indigo-500/5 text-indigo-500 border-indigo-500/20" },
-                ].filter((c) => {
-                  if (c.id === "wallets") return isFeatureOn("wallets");
-                  if (c.id === "debts") return isFeatureOn("debts_split");
-                  if (c.id === "obligations") return isFeatureOn("obligations");
-                  if (c.id === "savings") return isFeatureOn("savings_zakat");
-                  if (c.id === "tools") return isFeatureOn("tools_gameya");
-                  if (c.id === "simulator") return isFeatureOn("simulator");
-                  return true;
-                }).map((card) => {
+                  { id: "wallets", title: isAr ? "المحافظ والتحويل" : "Wallets & transfers", sub: isAr ? "رصيدك في مكان واحد" : "Move & manage", icon: Wallet, key: "wallets" },
+                  { id: "debts", title: isAr ? "الديون والفواتير" : "Debts & split bills", sub: isAr ? "تابع وسدّد بهدوء" : "Track & settle", icon: Users, key: "debts_split" },
+                  { id: "obligations", title: isAr ? "الأقساط والاشتراكات" : "Installments", sub: isAr ? "خطّط للّي جاي" : "Plan ahead", icon: Calendar, key: "obligations" },
+                  { id: "savings", title: isAr ? "الأصول والزكاة" : "Savings & zakat", sub: isAr ? "خطوة ناحية هدفك" : "Save with clarity", icon: IconGoldBar, key: "savings_zakat" },
+                  { id: "tools", title: isAr ? "الجمعيات والسفر" : "Groups & travel", sub: isAr ? "نظّمها من بدري" : "Plan together", icon: Plane, key: "tools_gameya" },
+                  { id: "simulator", title: isAr ? "محاكي القرارات" : "Decision simulator", sub: isAr ? "فكّر قبل ما تشتري" : "Before you buy", icon: IconBars, key: "simulator" },
+                ].filter((c) => isFeatureOn(c.key)).map((card) => {
                   const Icon = card.icon;
                   return (
-                    <button key={card.id} onClick={() => navigateTo(card.id as ViewId)} className={`p-4 rounded-[24px] border bg-gradient-to-br text-start space-y-3 active:scale-[0.97] transition ${card.tint} ${isDark ? "bg-[#131A29]" : "bg-white"}`}>
-                      <div className="w-10 h-10 rounded-2xl bg-current/10 flex items-center justify-center">
+                    <button key={card.id} onClick={() => navigateTo(card.id as ViewId)} className={`p-4 rounded-2xl border text-start space-y-3 active:scale-[0.98] transition ${surface}`}>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDark ? "bg-white/[0.06] text-[#10B981]" : "bg-[#F7F8FA] text-[#10B981]"}`}>
                         <Icon className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className={`text-sm font-extrabold ${isDark ? "text-white" : "text-slate-900"}`}>{card.title}</p>
-                        <p className={`text-[11px] font-semibold mt-0.5 truncate money-val ${muted}`}>{card.sub}</p>
+                        <p className="text-xs font-semibold">{card.title}</p>
+                        <p className={`text-[11px] mt-0.5 ${muted}`}>{card.sub}</p>
                       </div>
                     </button>
                   );
@@ -1667,1111 +1778,1015 @@ export default function DashboardPage() {
               </div>
 
               {!isPlus && (
-                <button onClick={() => navigateTo("plus")} className="w-full p-4 rounded-[24px] bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 flex items-center justify-between active:scale-[0.98] transition shadow-lg">
-                  <div className="flex items-center gap-3 text-start">
-                    <div className="w-11 h-11 rounded-2xl bg-black/15 flex items-center justify-center"><Crown className="w-5 h-5" /></div>
-                    <div>
-                      <p className="text-sm font-extrabold">{isAr ? "الترقية إلى ميزان بلس (Plus)" : "Upgrade to Mizan Plus"}</p>
-                      <p className="text-[11px] opacity-80">{isAr ? "تفعيل فوري عبر Google Play بدون إعلانات" : "Instant activation via Google Play"}</p>
-                    </div>
-                  </div>
-                  <ForwardIcon className="w-5 h-5" />
-                </button>
-              )}
-
-              {/* Grouped App & Legal Utility Rows */}
-              <div className={`rounded-[24px] border overflow-hidden divide-y divide-slate-500/10 ${surface}`}>
-                {[
-                  { id: "profile", title: isAr ? "إعدادات الحساب والأمان" : "Account & Security", sub: profile?.user_code || "", icon: UserCog },
-                  { id: "legal", title: isAr ? "سياسة الخصوصية والشروط" : "Privacy Policy & Terms", sub: isAr ? "حماية بياناتك وحقوقك" : "Your data & rights", icon: FileCheck2 },
-                  { id: "about", title: isAr ? "إصدار التطبيق والتحديثات" : "App Version & Updates", sub: `v${APP_VERSION}`, icon: Info },
-                ].map((row) => {
-                  const Icon = row.icon;
-                  return (
-                    <button key={row.id} onClick={() => navigateTo(row.id as ViewId)} className="w-full p-4 flex items-center justify-between active:bg-slate-500/10 transition">
-                      <div className="flex items-center gap-3 text-start">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${isDark ? "bg-white/5 text-slate-300" : "bg-slate-100 text-slate-700"}`}>
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-extrabold">{row.title}</p>
-                          <p className={`text-[11px] ${muted}`}>{row.sub}</p>
-                        </div>
-                      </div>
-                      <ForwardIcon className={`w-4 h-4 ${muted}`} />
-                    </button>
-                  );
-                })}
-              </div>
-
-              {profile?.role === "admin" && (
-                <Link href="/admin" className="w-full p-4 rounded-2xl bg-purple-600 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>{isAr ? "فتح لوحة الإدارة (Admin)" : "Open Admin Panel"}</span>
-                </Link>
-              )}
-            </div>
-          )}
-
-          {/* ==================== SUB-VIEWS (ALL FEATURES PRESERVED) ==================== */}
-          {view === "wallets" && (
-            <div className="space-y-4">
-              {data.wallets.map((w: any) => (
-                <div key={w.id} className="rounded-[24px] p-5 text-white bg-gradient-to-br from-blue-600 to-indigo-800 shadow-lg flex justify-between items-center">
-                  <div><p className="text-xs opacity-80">{w.currency}</p><h3 className="text-base font-extrabold mt-0.5">{w.name}</h3></div>
-                  <div className="text-2xl font-extrabold money-val">{fmt(w.balance, w.currency)}</div>
+                <div className={`p-4 rounded-2xl border space-y-3 ${surface}`}>
+                  <span className="inline-block px-2 py-0.5 rounded bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">MIZAN PLUS</span>
+                  <p className="text-sm font-semibold">{isAr ? "افهم أكثر، بمجهود أقل." : "Understand more, with less effort."}</p>
+                  <button onClick={() => navigateTo("plus")} className="w-full py-3 rounded-xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold">{isAr ? "اكتشف Plus" : "Explore Plus"}</button>
                 </div>
-              ))}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const finalName =
-                    walletQuickType === "bank"
-                      ? selectedBank === "__other__"
-                        ? walletForm.name.trim()
-                        : selectedBank
-                      : walletQuickType === "ewallet"
-                      ? selectedEwallet === "__other__"
-                        ? walletForm.name.trim()
-                        : selectedEwallet
-                      : walletForm.name.trim() || (isAr ? "محفظة كاش" : "Cash Wallet");
-                  if (!finalName) return;
-                  persistData({
-                    ...data,
-                    wallets: [
-                      ...data.wallets,
-                      {
-                        id: `w_${Date.now()}`,
-                        name: finalName,
-                        type: walletQuickType,
-                        balance: Number(walletForm.balance) || 0,
-                        currency: walletForm.currency,
-                      },
-                    ],
-                  });
-                  setWalletForm({ name: "", balance: "0", currency: cur });
-                  showToast(isAr ? `تمت إضافة "${finalName}" بنجاح ✓` : `Added "${finalName}" ✓`);
-                }}
-                className={`p-4 rounded-[24px] border space-y-3.5 ${surface}`}
-              >
-                <h3 className="text-xs font-display font-extrabold">{isAr ? "إضافة سريعة (حساب بنكي / محفظة إلكترونية / كاش)" : "Quick Add Wallet / Bank"}</h3>
-                <div className="grid grid-cols-3 gap-2">
+              )}
+
+              <div className="space-y-2.5">
+                <h2 className="text-sm font-semibold">{isAr ? "حسابك" : "Your account"}</h2>
+                <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
                   {[
-                    { id: "bank", label: isAr ? "حساب بنكي" : "Bank", icon: Landmark },
-                    { id: "ewallet", label: isAr ? "محفظة إلكترونية" : "E-Wallet", icon: Smartphone },
-                    { id: "cash", label: isAr ? "كاش / أخرى" : "Cash", icon: Wallet },
-                  ].map((wt) => {
-                    const WIcon = wt.icon;
-                    const act = walletQuickType === wt.id;
+                    { id: "profile", label: isAr ? "إعدادات الحساب والأمان" : "Account & security", icon: Settings },
+                    { id: "legal", label: isAr ? "الخصوصية والشروط" : "Privacy & terms", icon: ShieldCheck },
+                    { id: "about", label: isAr ? "عن التطبيق والتحديثات" : "About & updates", icon: Info },
+                  ].map((item) => {
+                    const Icon = item.icon;
                     return (
-                      <button
-                        key={wt.id}
-                        type="button"
-                        onClick={() => setWalletQuickType(wt.id as any)}
-                        className={`py-2.5 px-2 rounded-2xl border text-[11px] font-bold flex flex-col items-center gap-1 transition ${
-                          act ? "bg-[#14191F] text-white border-[#14191F]" : isDark ? "bg-white/5 border-white/10 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
-                        }`}
-                      >
-                        <WIcon className="w-4 h-4" />
-                        <span>{wt.label}</span>
+                      <button key={item.id} onClick={() => navigateTo(item.id as ViewId)} className="w-full p-4 flex items-center justify-between text-xs font-medium active:opacity-75">
+                        <span className="flex items-center gap-3">
+                          <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${isDark ? "bg-white/[0.06] text-[#10B981]" : "bg-[#F7F8FA] text-[#10B981]"}`}><Icon className="w-4 h-4" /></span>
+                          <span>{item.label}</span>
+                        </span>
+                        <ForwardIcon className="w-4 h-4 text-slate-400" />
                       </button>
                     );
                   })}
+                  {profile?.role === "admin" && (
+                    <Link href="/admin" className="w-full p-4 flex items-center justify-between text-xs font-semibold text-[#10B981]">
+                      <span className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-[#10B981]/15 flex items-center justify-center"><Shield className="w-4 h-4" /></span>
+                        <span>{isAr ? "لوحة الإدارة والتحكم" : "Admin Dashboard"}</span>
+                      </span>
+                      <ForwardIcon className="w-4 h-4" />
+                    </Link>
+                  )}
                 </div>
-
-                {walletQuickType === "bank" && (
-                  <select
-                    value={selectedBank}
-                    onChange={(e) => setSelectedBank(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold ${inputCls}`}
-                  >
-                    {POPULAR_BANKS.map((b) => <option key={b} value={b}>{b}</option>)}
-                    <option value="__other__">{isAr ? "بنك آخر (اكتب اسمه بنفسك)..." : "Other Bank (Type Name)..."}</option>
-                  </select>
-                )}
-
-                {walletQuickType === "ewallet" && (
-                  <select
-                    value={selectedEwallet}
-                    onChange={(e) => setSelectedEwallet(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold ${inputCls}`}
-                  >
-                    {POPULAR_EWALLETS.map((ew) => <option key={ew} value={ew}>{ew}</option>)}
-                    <option value="__other__">{isAr ? "محفظة أخرى (اكتب اسمها)..." : "Other E-Wallet..."}</option>
-                  </select>
-                )}
-
-                {(walletQuickType === "cash" ||
-                  (walletQuickType === "bank" && selectedBank === "__other__") ||
-                  (walletQuickType === "ewallet" && selectedEwallet === "__other__")) && (
-                  <input
-                    value={walletForm.name}
-                    onChange={(e) => setWalletForm({ ...walletForm, name: e.target.value })}
-                    placeholder={isAr ? "اكتب اسم البنك أو المحفظة..." : "Enter bank or wallet name..."}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`}
-                  />
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="number" value={walletForm.balance} onChange={(e) => setWalletForm({ ...walletForm, balance: e.target.value })} placeholder={isAr ? "الرصيد الحالي" : "Balance"} className={`px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                  <select value={walletForm.currency} onChange={(e) => setWalletForm({ ...walletForm, currency: e.target.value })} className={`px-3 py-2.5 rounded-xl border text-xs font-bold ${inputCls}`}>
-                    <option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option>
-                  </select>
-                </div>
-                <button className="w-full py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold">{isAr ? "إضافة المحفظة" : "Add Wallet"}</button>
-              </form>
-              <form onSubmit={(e) => { e.preventDefault(); const amt = Number(transferForm.amount); if (!amt || transferForm.fromId === transferForm.toId) return; const wallets = data.wallets.map((w: any) => w.id === transferForm.fromId ? { ...w, balance: Number(w.balance) - amt } : w.id === transferForm.toId ? { ...w, balance: Number(w.balance) + amt } : w); persistData({ ...data, wallets }); setTransferForm({ ...transferForm, amount: "" }); showToast(isAr ? "تم التحويل" : "Transferred"); }} className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Repeat className="w-4 h-4" /> {isAr ? "تحويل داخلي" : "Internal Transfer"}</h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={transferForm.fromId} onChange={(e) => setTransferForm({ ...transferForm, fromId: e.target.value })} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}>{data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
-                  <select value={transferForm.toId} onChange={(e) => setTransferForm({ ...transferForm, toId: e.target.value })} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}>{data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
-                </div>
-                <input type="number" value={transferForm.amount} onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`w-full px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                <button className="w-full py-3 rounded-xl bg-slate-800 text-white text-xs font-extrabold">{isAr ? "تحويل" : "Transfer"}</button>
-              </form>
-            </div>
-          )}
-
-          {view === "debts" && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div className={`p-4 rounded-[22px] border ${surface}`}><p className="text-[11px] font-bold text-rose-500">{isAr ? "فلوس عليا" : "Owe"}</p><p className="text-lg font-extrabold mt-1 money-val">{fmt(metrics.debtsOwe)}</p></div>
-                <div className={`p-4 rounded-[22px] border ${surface}`}><p className="text-[11px] font-bold text-emerald-500">{isAr ? "فلوس ليا" : "Owed"}</p><p className="text-lg font-extrabold mt-1 money-val">{fmt(metrics.debtsOwed)}</p></div>
-              </div>
-              <form onSubmit={(e) => { e.preventDefault(); const total = Number(splitForm.total); const names = splitForm.friends.split(",").map((s) => s.trim()).filter(Boolean); if (!total || !names.length) return; const share = Math.round(total / (names.length + 1)); const newDebts = names.map((person, idx) => ({ id: `split_${Date.now()}_${idx}`, direction: "owed", person, totalAmount: share, paidAmount: 0, notes: `تقسيم: ${splitForm.title || "خروجة"}` })); persistData({ ...data, debts: [...newDebts, ...data.debts] }); setSplitForm({ title: "", total: "", friends: "" }); showToast(isAr ? `تم التقسيم (${fmt(share)} لكل فرد)` : "Split saved!"); }} className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Split className="w-4 h-4 text-emerald-500" /> {isAr ? "تقسيم فاتورة الخروجة (Split Bill)" : "Split Bill"}</h3>
-                <input value={splitForm.title} onChange={(e) => setSplitForm({ ...splitForm, title: e.target.value })} placeholder={isAr ? "اسم المطعم / الخروجة" : "Event"} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="number" value={splitForm.total} onChange={(e) => setSplitForm({ ...splitForm, total: e.target.value })} placeholder={isAr ? "الإجمالي" : "Total"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                  <input value={splitForm.friends} onChange={(e) => setSplitForm({ ...splitForm, friends: e.target.value })} placeholder={isAr ? "أحمد, كريم" : "Friends"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                </div>
-                <button className="w-full py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold">{isAr ? "قسّم وسجّل" : "Split"}</button>
-              </form>
-              <form onSubmit={(e) => { e.preventDefault(); if (!debtForm.person || !Number(debtForm.totalAmount)) return; persistData({ ...data, debts: [{ id: `d_${Date.now()}`, ...debtForm, totalAmount: Number(debtForm.totalAmount), paidAmount: 0 }, ...data.debts] }); setDebtForm({ ...debtForm, person: "", totalAmount: "", notes: "" }); }} className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "تسجيل دين أو مستحق" : "Add Debt"}</h3>
-                <select value={debtForm.direction} onChange={(e) => setDebtForm({ ...debtForm, direction: e.target.value })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="owe">{isAr ? "فلوس عليا" : "Owe"}</option><option value="owed">{isAr ? "فلوس ليا" : "Owed"}</option></select>
-                <div className="grid grid-cols-2 gap-2">
-                  <input value={debtForm.person} onChange={(e) => setDebtForm({ ...debtForm, person: e.target.value })} placeholder={isAr ? "اسم الشخص" : "Person"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={debtForm.totalAmount} onChange={(e) => setDebtForm({ ...debtForm, totalAmount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                </div>
-                <button className="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "حفظ" : "Save"}</button>
-              </form>
-              {data.debts.map((d: any) => (
-                <div key={d.id} className={`p-4 rounded-2xl border flex justify-between items-center ${surface}`}>
-                  <div><p className="text-xs font-extrabold">{d.person} ({d.direction === "owe" ? (isAr ? "عليا" : "Owe") : (isAr ? "ليا" : "Owed")})</p><p className={`text-[11px] ${muted}`}>{fmt(d.totalAmount)}</p></div>
-                  <button onClick={() => persistData({ ...data, debts: data.debts.filter((x: any) => x.id !== d.id) })} className="text-rose-500"><Trash2 className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {view === "obligations" && (
-            <div className="space-y-4">
-              <button onClick={async () => showToast(await requestAndScheduleReminders(data.installments, data.subscriptions, isAr))} className="w-full p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-xs font-extrabold flex items-center justify-center gap-2">
-                <Bell className="w-4 h-4" /><span>{isAr ? "تفعيل إشعار التذكير قبل الميعاد بيومين" : "Enable 2-Day Reminders"}</span>
-              </button>
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "الأقساط الشهرية" : "Installments"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!insForm.name || !Number(insForm.monthlyAmount)) return; persistData({ ...data, installments: [...data.installments, { id: `i_${Date.now()}`, name: insForm.name, monthlyAmount: Number(insForm.monthlyAmount), totalMonths: Number(insForm.totalMonths) || 12, paidMonths: 0, paidThisMonth: false }] }); setInsForm({ name: "", monthlyAmount: "", totalMonths: "12" }); }} className="flex gap-2">
-                  <input value={insForm.name} onChange={(e) => setInsForm({ ...insForm, name: e.target.value })} placeholder={isAr ? "اسم القسط" : "Name"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={insForm.monthlyAmount} onChange={(e) => setInsForm({ ...insForm, monthlyAmount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amt"} className={`w-24 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">+</button>
-                </form>
-                {data.installments.map((i: any) => (<div key={i.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{i.name}</span><strong className="money-val">{fmt(i.monthlyAmount)}</strong></div>))}
-              </div>
-              {/* Pro Exclusive: 1-Tap Popular Subscriptions (Adobe, ChatGPT, Google, Netflix...) */}
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-amber-500" /> {isAr ? "إضافة سريعة للاشتراكات الشهيرة" : "Quick Pro Subscriptions"}</h3>
-                  {!isPlus && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 font-extrabold">PLUS</span>}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {PRO_SUB_PRESETS.map((pr) => {
-                    const PIcon = pr.icon;
-                    return (
-                      <button
-                        key={pr.name}
-                        onClick={() => {
-                          if (!isPlus) { navigateTo("plus"); showToast(isAr ? "القوالب السريعة للاشتراكات متاحة في باقة Plus" : "Plus feature"); return; }
-                          persistData({ ...data, subscriptions: [...data.subscriptions, { id: `s_${Date.now()}`, name: pr.name, amount: pr.amount, cycle: pr.cycle }] });
-                          showToast(isAr ? `تمت إضافة اشتراك ${(pr as any).nameAr || pr.name}` : `Added ${pr.name}`);
-                        }}
-                        className={`p-2.5 rounded-2xl border flex items-center gap-2.5 text-start active:scale-95 transition ${isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"}`}
-                      >
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${pr.color}`}><PIcon className="w-4 h-4" /></div>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold truncate">{isAr && (pr as any).nameAr ? (pr as any).nameAr : pr.name}</p>
-                          <p className={`text-[10px] money-val ${muted}`}>{fmt(pr.amount)}/{isAr ? "شهر" : "mo"}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "الاشتراكات الدورية" : "Subscriptions"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!subForm.name || !Number(subForm.amount)) return; persistData({ ...data, subscriptions: [...data.subscriptions, { id: `s_${Date.now()}`, ...subForm, amount: Number(subForm.amount) }] }); setSubForm({ name: "", amount: "", cycle: "monthly" }); }} className="flex gap-2">
-                  <input value={subForm.name} onChange={(e) => setSubForm({ ...subForm, name: e.target.value })} placeholder={isAr ? "الخدمة" : "Service"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={subForm.amount} onChange={(e) => setSubForm({ ...subForm, amount: e.target.value })} placeholder={isAr ? "السعر" : "Price"} className={`w-24 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+</button>
-                </form>
-                {data.subscriptions.map((s: any) => (<div key={s.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{s.name}</span><strong className="money-val">{fmt(s.amount)}</strong></div>))}
               </div>
             </div>
           )}
 
-          {view === "savings" && (
-            <div className="space-y-4">
-              <div className={`p-4 rounded-[24px] border space-y-2 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Scale className="w-4 h-4 text-emerald-500" /> {isAr ? "حاسبة الزكاة الذكية (نصاب 85 جم ذهب 24)" : "Smart Zakat"}</h3>
-                {isPlus ? (
-                  <p className="text-xs">{isAr ? `النصاب: ${fmt(metrics.nisabValue)} • الزكاة المستحقة: ${metrics.zakatDue > 0 ? fmt(metrics.zakatDue) : "لم تبلغ النصاب"}` : `Nisab: ${fmt(metrics.nisabValue)}`}</p>
-                ) : (
-                  <button onClick={() => navigateTo("plus")} className="text-xs font-bold text-amber-500">{isAr ? "حصري لباقة Plus — اشترك الآن" : "Plus Only"}</button>
-                )}
+          {/* ==================== SUB-VIEW: WALLETS (07-wallets.png & 07-wallet-add.png) ==================== */}
+          {view === "wallets" && !showAddWallet && (
+            <div className="space-y-5">
+              <div className={`p-5 rounded-2xl border space-y-1 ${surface}`}>
+                <p className={`text-xs ${muted}`}>{isAr ? "إجمالي السيولة" : "Total liquidity"}</p>
+                <div className="text-3xl font-semibold money-val">{fmt(metrics.totalBalance)}</div>
               </div>
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "أهداف الادخار" : "Goals"} ({fmt(metrics.goalsSaved)})</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!goalForm.name || !Number(goalForm.targetAmount)) return; persistData({ ...data, goals: [...data.goals, { id: `g_${Date.now()}`, name: goalForm.name, targetAmount: Number(goalForm.targetAmount), savedAmount: Number(goalForm.savedAmount) || 0 }] }); setGoalForm({ name: "", targetAmount: "", savedAmount: "0" }); }} className="flex gap-2">
-                  <input value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} placeholder={isAr ? "الهدف" : "Goal"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} placeholder={isAr ? "المستهدف" : "Target"} className={`w-24 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-3 py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold">+</button>
-                </form>
-                {data.goals.map((g: any) => (<div key={g.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{g.name}</span><strong className="money-val">{fmt(g.savedAmount)} / {fmt(g.targetAmount)}</strong></div>))}
-              </div>
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "الأصول (الذهب والعملات)" : "Gold & FX"} ({fmt(metrics.assetsVal)})</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!assetForm.name || !Number(assetForm.quantity)) return; persistData({ ...data, assets: [...data.assets, { id: `a_${Date.now()}`, ...assetForm, quantity: Number(assetForm.quantity), purchasePricePerUnit: 0 }] }); setAssetForm({ type: "gold21", name: "", quantity: "", purchasePricePerUnit: "" }); }} className="grid grid-cols-4 gap-2">
-                  <select value={assetForm.type} onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`}><option value="gold21">{isAr ? "ذهب 21" : "Gold 21K"}</option><option value="gold24">{isAr ? "ذهب 24" : "Gold 24K"}</option><option value="usd">USD</option></select>
-                  <input value={assetForm.name} onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })} placeholder={isAr ? "الوصف" : "Name"} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={assetForm.quantity} onChange={(e) => setAssetForm({ ...assetForm, quantity: e.target.value })} placeholder={isAr ? "الكمية" : "Qty"} className={`px-2 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">+</button>
-                </form>
-                {data.assets.map((a: any) => (<div key={a.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{a.name} ({a.type})</span><strong>{a.quantity}</strong></div>))}
-              </div>
-            </div>
-          )}
 
-          {view === "tools" && (
-            <div className="space-y-4">
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold">{isAr ? "متتبع الجمعيات (Gam'eya)" : "Gam'eya Tracker"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!gameyaForm.name || !Number(gameyaForm.monthlyShare)) return; persistData({ ...data, gameyas: [...(data.gameyas || []), { id: `gm_${Date.now()}`, name: gameyaForm.name, monthlyShare: Number(gameyaForm.monthlyShare), totalMembers: Number(gameyaForm.totalMembers) || 10, payoutMonth: Number(gameyaForm.payoutMonth) || 1 }] }); setGameyaForm({ name: "", monthlyShare: "", totalMembers: "10", payoutMonth: "5", paidMonths: "0" }); }} className="grid grid-cols-2 gap-2">
-                  <input value={gameyaForm.name} onChange={(e) => setGameyaForm({ ...gameyaForm, name: e.target.value })} placeholder={isAr ? "اسم الجمعية" : "Name"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={gameyaForm.monthlyShare} onChange={(e) => setGameyaForm({ ...gameyaForm, monthlyShare: e.target.value })} placeholder={isAr ? "القسط الشهري" : "Monthly"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={gameyaForm.totalMembers} onChange={(e) => setGameyaForm({ ...gameyaForm, totalMembers: e.target.value })} placeholder={isAr ? "عدد الأفراد" : "Members"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="rounded-xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "إضافة" : "Add"}</button>
-                </form>
-                {(data.gameyas || []).map((gm: any) => (<div key={gm.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{gm.name}</span><strong className="text-emerald-500 money-val">{fmt(gm.monthlyShare * gm.totalMembers)}</strong></div>))}
-              </div>
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Trophy className="w-4 h-4 text-amber-500" /> {isAr ? "تحديات التوفير" : "Saving Challenges"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!challengeForm.title) return; persistData({ ...data, challenges: [...(data.challenges || []), { id: `ch_${Date.now()}`, title: challengeForm.title, targetDays: 7, doneDays: 0 }] }); setChallengeForm({ title: "", targetDays: "7" }); }} className="flex gap-2">
-                  <input value={challengeForm.title} onChange={(e) => setChallengeForm({ ...challengeForm, title: e.target.value })} placeholder={isAr ? "أسبوع بدون دليفري" : "Challenge"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">+</button>
-                </form>
-                {(data.challenges || []).map((ch: any) => (
-                  <div key={ch.id} className="flex justify-between items-center text-xs pt-2 border-t border-slate-500/10">
-                    <span>{ch.title} ({ch.doneDays}/{ch.targetDays})</span>
-                    <button onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: Math.min(x.targetDays, x.doneDays + 1) } : x) })} className="px-2.5 py-1 rounded-lg bg-[#10B981] text-[#0D1117] font-bold">{isAr ? "+1 يوم" : "+1 Day"}</button>
+              <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
+                {data.wallets.map((w: any) => (
+                  <div key={w.id} className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center"><Wallet className="w-4 h-4" /></div>
+                      <div><p className="text-xs font-semibold">{w.name}</p><p className={`text-[10px] ${muted}`}>{w.currency}</p></div>
+                    </div>
+                    <span className="text-sm font-semibold money-val">{fmt(w.balance, w.currency)}</span>
                   </div>
                 ))}
               </div>
-              <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                <h3 className="text-xs font-extrabold flex items-center gap-1.5"><Plane className="w-4 h-4 text-blue-500" /> {isAr ? "ميزانية السفر والمناسبات" : "Trip Budgets"}</h3>
-                <form onSubmit={(e) => { e.preventDefault(); if (!tripForm.name || !Number(tripForm.budget)) return; persistData({ ...data, trips: [...(data.trips || []), { id: `tr_${Date.now()}`, name: tripForm.name, budget: Number(tripForm.budget), spent: 0 }] }); setTripForm({ name: "", budget: "", spent: "0" }); }} className="flex gap-2">
-                  <input value={tripForm.name} onChange={(e) => setTripForm({ ...tripForm, name: e.target.value })} placeholder={isAr ? "رحلة / عيد" : "Trip"} className={`flex-1 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={tripForm.budget} onChange={(e) => setTripForm({ ...tripForm, budget: e.target.value })} placeholder={isAr ? "الميزانية" : "Budget"} className={`w-24 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">+</button>
-                </form>
-                {(data.trips || []).map((tr: any) => (<div key={tr.id} className="flex justify-between text-xs pt-2 border-t border-slate-500/10"><span>{tr.name}</span><strong>{fmt(tr.budget)}</strong></div>))}
-              </div>
+
+              <button onClick={() => setShowAddWallet(true)} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold flex items-center justify-center gap-1.5">
+                <Plus className="w-4 h-4" /><span>{isAr ? "إضافة محفظة" : "Add Wallet"}</span>
+              </button>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const amt = Number(transferForm.amount);
+                  if (!amt || transferForm.fromId === transferForm.toId) return;
+                  const wallets = data.wallets.map((w: any) => w.id === transferForm.fromId ? { ...w, balance: Number(w.balance) - amt } : w.id === transferForm.toId ? { ...w, balance: Number(w.balance) + amt } : w);
+                  persistData({ ...data, wallets });
+                  setTransferForm({ ...transferForm, amount: "" });
+                  showToast(isAr ? "تم التحويل الداخلي بنجاح ✓" : "Transfer complete ✓");
+                }}
+                className={`p-5 rounded-2xl border space-y-3 ${surface}`}
+              >
+                <h3 className="text-sm font-semibold">{isAr ? "حوّل بين محافظك" : "Transfer between wallets"}</h3>
+                <select value={transferForm.fromId} onChange={(e) => setTransferForm({ ...transferForm, fromId: e.target.value })} className={`w-full px-3.5 py-3 rounded-xl border text-xs ${inputCls}`}>
+                  {data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+                <select value={transferForm.toId} onChange={(e) => setTransferForm({ ...transferForm, toId: e.target.value })} className={`w-full px-3.5 py-3 rounded-xl border text-xs ${inputCls}`}>
+                  {data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+                <input type="number" value={transferForm.amount} onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`w-full px-3.5 py-3 rounded-xl border text-xs ${inputCls}`} />
+                <p className={`text-[11px] ${muted}`}>{isAr ? "التحويل الداخلي لا يُحسب دخلاً أو مصروفاً." : "Internal transfers do not count as income or expense."}</p>
+                <button className="w-full py-3.5 rounded-2xl bg-[#2563EB] text-white text-xs font-semibold">{isAr ? "تحويل داخلي" : "Internal Transfer"}</button>
+              </form>
             </div>
           )}
 
-          {view === "simulator" && (
-            <div className={`p-5 rounded-[24px] border space-y-4 ${surface}`}>
-              <h3 className="text-sm font-extrabold">{isAr ? "هل أقدر أشتري ده؟" : "Can I Afford This?"}</h3>
-              <input value={sim.name} onChange={(e) => setSim({ ...sim, name: e.target.value })} placeholder={isAr ? "اسم المنتج" : "Item Name"} className={`w-full px-3.5 py-3 rounded-xl border text-sm ${inputCls}`} />
-              <input type="number" value={sim.price} onChange={(e) => setSim({ ...sim, price: Number(e.target.value) })} className={`w-full px-3.5 py-3 rounded-xl border text-sm font-bold ${inputCls}`} />
-              {simProjection.workHoursCost > 0 && (
-                <div className="p-3 rounded-xl bg-purple-500/15 text-purple-400 text-xs font-extrabold">{isAr ? `هيكلفك تقريباً ${simProjection.workHoursCost} ساعة شغل!` : `~${simProjection.workHoursCost} work hours!`}</div>
+          {view === "wallets" && showAddWallet && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const finalName = walletQuickType === "bank" ? (selectedBank === "__other__" ? walletForm.name.trim() : selectedBank) : walletQuickType === "ewallet" ? (selectedEwallet === "__other__" ? walletForm.name.trim() : selectedEwallet) : walletForm.name.trim() || (isAr ? "كاش" : "Cash");
+                if (!finalName) return;
+                persistData({ ...data, wallets: [...data.wallets, { id: `w_${Date.now()}`, name: finalName, type: walletQuickType, balance: Number(walletForm.balance) || 0, currency: walletForm.currency }] });
+                setWalletForm({ name: "", balance: "0", currency: cur });
+                setShowAddWallet(false);
+                showToast(isAr ? "تمت إضافة المحفظة ✓" : "Wallet added ✓");
+              }}
+              className="space-y-4"
+            >
+              <h2 className="text-2xl font-semibold">{isAr ? "فلوسك في مكان واحد." : "All your money in one place."}</h2>
+              <div className={`grid grid-cols-3 p-1 rounded-2xl border ${surface}`}>
+                {[
+                  { id: "bank", label: isAr ? "حساب بنكي" : "Bank" },
+                  { id: "ewallet", label: isAr ? "إلكترونية" : "E-Wallet" },
+                  { id: "cash", label: isAr ? "كاش" : "Cash" },
+                ].map((wt) => (
+                  <button key={wt.id} type="button" onClick={() => setWalletQuickType(wt.id as any)} className={`py-2.5 rounded-xl text-xs font-semibold transition ${walletQuickType === wt.id ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]") : muted}`}>
+                    {wt.label}
+                  </button>
+                ))}
+              </div>
+
+              {walletQuickType === "bank" && (
+                <select value={selectedBank} onChange={(e) => setSelectedBank(e.target.value)} className={`w-full px-4 py-3 rounded-2xl border text-xs font-medium ${inputCls}`}>
+                  {POPULAR_BANKS.map((b) => <option key={b} value={b}>{b}</option>)}
+                  <option value="__other__">{isAr ? "بنك آخر (اكتب اسمه)..." : "Other Bank..."}</option>
+                </select>
               )}
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setSim({ ...sim, mode: "cash" })} className={`py-2.5 rounded-xl text-xs font-extrabold ${sim.mode === "cash" ? "bg-blue-600 text-white" : "bg-slate-500/15"}`}>{isAr ? "كاش" : "Cash"}</button>
-                <button onClick={() => setSim({ ...sim, mode: "installment" })} className={`py-2.5 rounded-xl text-xs font-extrabold ${sim.mode === "installment" ? "bg-blue-600 text-white" : "bg-slate-500/15"}`}>{isAr ? "تقسيط" : "Installment"}</button>
+              {walletQuickType === "ewallet" && (
+                <select value={selectedEwallet} onChange={(e) => setSelectedEwallet(e.target.value)} className={`w-full px-4 py-3 rounded-2xl border text-xs font-medium ${inputCls}`}>
+                  {POPULAR_EWALLETS.map((ew) => <option key={ew} value={ew}>{ew}</option>)}
+                  <option value="__other__">{isAr ? "محفظة أخرى..." : "Other E-Wallet..."}</option>
+                </select>
+              )}
+              {(walletQuickType === "cash" || selectedBank === "__other__" || selectedEwallet === "__other__") && (
+                <input value={walletForm.name} onChange={(e) => setWalletForm({ ...walletForm, name: e.target.value })} placeholder={isAr ? "اسم المحفظة أو البنك" : "Wallet or bank name"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              )}
+              <div className="grid grid-cols-2 gap-2.5">
+                <input type="number" value={walletForm.balance} onChange={(e) => setWalletForm({ ...walletForm, balance: e.target.value })} placeholder={isAr ? "الرصيد الافتتاحي" : "Opening balance"} className={`px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                <select value={walletForm.currency} onChange={(e) => setWalletForm({ ...walletForm, currency: e.target.value })} className={`px-4 py-3 rounded-2xl border text-xs font-semibold ${inputCls}`}>
+                  <option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option>
+                </select>
               </div>
-              <div className={`p-3.5 rounded-2xl text-xs font-extrabold ${simProjection.verdict === "danger" ? "bg-rose-500/15 text-rose-500" : "bg-emerald-500/15 text-emerald-500"}`}>
-                {simProjection.verdict === "danger" ? (isAr ? "غير منصوح به حالياً" : "Not Recommended") : (isAr ? "آمن للشراء" : "Safe to Buy")}
+              <button className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "إضافة المحفظة" : "Add Wallet"}</button>
+            </form>
+          )}
+
+          {/* ==================== SUB-VIEW: DEBTS & SPLIT (07-debts.png & 07-debt-add.png) ==================== */}
+          {view === "debts" && !showAddDebt && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className={`p-4 rounded-2xl border space-y-1 ${surface}`}>
+                  <p className={`text-xs ${muted}`}>{isAr ? "عليّا" : "I Owe"}</p>
+                  <p className="text-xl font-semibold money-val">{fmt(data.debts.filter((d: any) => d.direction === "owe").reduce((s: number, d: any) => s + Number(d.totalAmount), 0))}</p>
+                </div>
+                <div className={`p-4 rounded-2xl border space-y-1 ${surface}`}>
+                  <p className={`text-xs ${muted}`}>{isAr ? "ليّا" : "Owed to Me"}</p>
+                  <p className="text-xl font-semibold money-val text-[#10B981]">{fmt(data.debts.filter((d: any) => d.direction === "owed").reduce((s: number, d: any) => s + Number(d.totalAmount), 0))}</p>
+                </div>
               </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const tot = Number(splitForm.total);
+                  const count = Math.max(2, Number(splitForm.friends) || 2);
+                  if (!tot) return;
+                  const share = Math.round(tot / count);
+                  persistData({ ...data, debts: [{ id: `d_${Date.now()}`, direction: "owed", person: splitForm.title || (isAr ? "تقسيمة خروجة" : "Split Bill"), totalAmount: share * (count - 1), notes: `${share} × ${count - 1}` }, ...data.debts] });
+                  setSplitForm({ title: "", total: "", friends: "" });
+                  showToast(isAr ? `نصيب كل شخص ${fmt(share)} ✓` : `Each pays ${fmt(share)} ✓`);
+                }}
+                className={`p-5 rounded-2xl border space-y-3 ${surface}`}
+              >
+                <h3 className="text-sm font-semibold">{isAr ? "قسّم فاتورة الخروجة" : "Split a bill"}</h3>
+                <input type="number" value={splitForm.total} onChange={(e) => setSplitForm({ ...splitForm, total: e.target.value })} placeholder={isAr ? "إجمالي الفاتورة" : "Total bill"} className={`w-full px-4 py-3 rounded-xl border text-xs ${inputCls}`} />
+                <input type="number" value={splitForm.friends} onChange={(e) => setSplitForm({ ...splitForm, friends: e.target.value })} placeholder={isAr ? "عدد الأشخاص" : "Number of people"} className={`w-full px-4 py-3 rounded-xl border text-xs ${inputCls}`} />
+                {Number(splitForm.total) > 0 && Number(splitForm.friends) > 0 && (
+                  <div className="flex justify-between items-center text-xs pt-1">
+                    <span className={muted}>{isAr ? "نصيب كل شخص" : "Per person"}</span>
+                    <span className="text-base font-semibold money-val">{fmt(Math.round(Number(splitForm.total) / Number(splitForm.friends)))}</span>
+                  </div>
+                )}
+                <button className="w-full py-3 rounded-xl bg-[#2563EB] text-white text-xs font-semibold">{isAr ? "حفظ التقسيمة" : "Save Split"}</button>
+              </form>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">{isAr ? "الديون الحالية" : "Current debts"}</h3>
+                  <button onClick={() => setShowAddDebt(true)} className="text-xs font-semibold text-[#10B981]">{isAr ? "إضافة دين +" : "+ Add Debt"}</button>
+                </div>
+                {data.debts.map((d: any) => (
+                  <div key={d.id} className={`p-4 rounded-2xl border flex items-center justify-between ${surface}`}>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center"><Users className="w-4 h-4" /></div>
+                      <div><p className="text-xs font-semibold">{d.person}</p><p className={`text-[11px] ${muted}`}>{d.direction === "owe" ? (isAr ? "عليّا" : "I Owe") : (isAr ? "ليّا" : "Owed")}</p></div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold money-val">{fmt(d.totalAmount)}</span>
+                      <button onClick={() => persistData({ ...data, debts: data.debts.filter((x: any) => x.id !== d.id) })} className="text-slate-400 hover:text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {globalSettings?.privacy_policy_url && (
+                <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#10B981]">
+                  <span>{isAr ? "فتح سياسة الخصوصية الكاملة ↗" : "Open full privacy policy ↗"}</span>
+                </a>
+              )}
             </div>
           )}
 
-          {view === "plus" && !isPlus && (
-            <div className="space-y-5">
-              {/* Editorial Plus Hero Banner */}
-              <div className="rounded-[28px] p-6 bg-[#14191F] text-white border border-[#E5C07B]/30 relative overflow-hidden space-y-4">
-                <div className="pointer-events-none absolute -top-16 -left-16 w-52 h-52 rounded-full blur-3xl opacity-45" style={{ background: "radial-gradient(circle, rgba(229,192,123,0.55) 0%, transparent 72%)" }} />
-                <div className="relative z-10 space-y-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5C07B]/15 text-[#E5C07B] text-[11px] font-extrabold">
-                    <Crown className="w-3.5 h-3.5" /> MIZAN PLUS
-                  </span>
-                  <h2 className="text-2xl font-display font-extrabold leading-snug">
-                    {isAr ? "تحكم كامل بذكاء اصطناعي بلا حدود وبدون إعلانات" : "Unlimited AI Power, Zero Ads"}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    {isAr ? "استثمر في وعيك المالي مع أدوات احترافية صُممت لتوفير وقتك وفلوسك." : "Pro financial tools designed to save your time and money."}
-                  </p>
-                </div>
+          {view === "debts" && showAddDebt && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!debtForm.person.trim() || !Number(debtForm.totalAmount)) return;
+                persistData({ ...data, debts: [{ id: `d_${Date.now()}`, ...debtForm, totalAmount: Number(debtForm.totalAmount) }, ...data.debts] });
+                setDebtForm({ direction: "owe", person: "", totalAmount: "", notes: "" });
+                setShowAddDebt(false);
+                showToast(isAr ? "تم حفظ الدين ✓" : "Debt saved ✓");
+              }}
+              className="space-y-4"
+            >
+              <div className={`grid grid-cols-2 p-1 rounded-2xl border ${surface}`}>
+                <button type="button" onClick={() => setDebtForm({ ...debtForm, direction: "owe" })} className={`py-2.5 rounded-xl text-xs font-semibold ${debtForm.direction === "owe" ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]") : muted}`}>{isAr ? "عليّا" : "I Owe"}</button>
+                <button type="button" onClick={() => setDebtForm({ ...debtForm, direction: "owed" })} className={`py-2.5 rounded-xl text-xs font-semibold ${debtForm.direction === "owed" ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]") : muted}`}>{isAr ? "ليّا" : "Owed to Me"}</button>
+              </div>
+              <input required value={debtForm.person} onChange={(e) => setDebtForm({ ...debtForm, person: e.target.value })} placeholder={isAr ? "اسم الشخص" : "Person name"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              <input required type="number" value={debtForm.totalAmount} onChange={(e) => setDebtForm({ ...debtForm, totalAmount: e.target.value })} placeholder={isAr ? "المبلغ" : "Amount"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              <input value={debtForm.notes} onChange={(e) => setDebtForm({ ...debtForm, notes: e.target.value })} placeholder={isAr ? "ملاحظة (اختياري)" : "Note (optional)"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              <button className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "حفظ الدين" : "Save Debt"}</button>
+            </form>
+          )}
 
-                {/* Benefits Grid */}
-                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs">
-                  {[
-                    isAr ? "إخفاء جميع الإعلانات نهائياً" : "100% Ad-Free Experience",
-                    isAr ? "المستشار الذكي (Gemini AI) غير محدود" : "Unlimited AI Financial Advisor",
-                    isAr ? "مسح الفواتير بالكاميرا (OCR) والصوت المتعدد" : "Receipt OCR & Multi-Voice Logging",
-                    isAr ? "تقارير PDF بنكية وحاسبة الزكاة الذكية" : "Executive PDF Reports & Smart Zakat",
-                    isAr ? "قوالب الاشتراكات السريعة (Adobe, ChatGPT...)" : "1-Tap Pro Subscription Presets",
-                    isAr ? "صورة شخصية مخصصة لحسابك" : "Custom Profile Photo",
-                  ].map((feat) => (
-                    <div key={feat} className="flex items-center gap-2 text-slate-200 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>{feat}</span>
-                    </div>
+          {/* ==================== SUB-VIEW: OBLIGATIONS (07-obligations.png) ==================== */}
+          {view === "obligations" && (
+            <div className="space-y-5">
+              <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${surface}`}>
+                <div>
+                  <p className="text-xs font-semibold">{isAr ? "تذكير قبل الميعاد بيومين" : "2-day advance reminder"}</p>
+                  <p className={`text-[11px] mt-0.5 ${muted}`}>{isAr ? "هتوصلك رسالة قبل استحقاق كل التزام." : "Get notified before each due date."}</p>
+                </div>
+                <TogglePill
+                  checked={data.settings.notifBillsReminder !== false}
+                  onToggle={async () => {
+                    persistData({ ...data, settings: { ...data.settings, notifBillsReminder: !(data.settings.notifBillsReminder !== false) } });
+                    const msg = await requestAndScheduleReminders(data.installments, data.subscriptions, isAr);
+                    showToast(msg);
+                  }}
+                />
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">{isAr ? "إضافة اشتراك بضغطة" : "1-tap subscription presets"}</h3>
+                  <span className="text-[10px] font-semibold text-[#10B981]">PLUS</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {POPULAR_SUB_PRESETS.map((pr: any) => (
+                    <button
+                      key={pr.name}
+                      onClick={() => {
+                        if (!isPlus) { navigateTo("plus"); return; }
+                        persistData({ ...data, subscriptions: [{ id: `sub_${Date.now()}`, name: isAr && pr.nameAr ? pr.nameAr : pr.name, amount: pr.amount, cycle: pr.cycle }, ...data.subscriptions] });
+                        showToast(isAr ? `تمت إضافة ${pr.nameAr || pr.name} ✓` : `Added ${pr.name} ✓`);
+                      }}
+                      className={`p-4 rounded-2xl border text-start space-y-1 active:scale-95 transition ${surface}`}
+                    >
+                      <p className="text-xs font-semibold truncate">{isAr && pr.nameAr ? pr.nameAr : pr.name}</p>
+                      <p className="text-[11px] text-[#10B981]">{isAr ? "إضافة اشتراك +" : "+ Add"}</p>
+                    </button>
                   ))}
                 </div>
               </div>
 
-              {/* Clean Pricing Cards */}
-              <div className="space-y-3">
-                {[
-                  {
-                    cycle: "yearly",
-                    title: isAr ? "الباقة السنوية" : "Yearly Plan",
-                    sub: isAr ? "الأوفر — 365 يوم كامل" : "Best Value — 365 days",
-                    price: globalSettings?.plus_yearly_price || 999,
-                    highlight: true,
-                    badge: isAr ? "الأكثر اختياراً" : "POPULAR",
-                  },
-                  {
-                    cycle: "monthly",
-                    title: isAr ? "الباقة الشهرية" : "Monthly Plan",
-                    sub: isAr ? "اشتراك مرن لمدة 30 يوم" : "Flexible 30-day access",
-                    price: globalSettings?.plus_monthly_price || 99,
-                    highlight: false,
-                  },
-                  {
-                    cycle: "lifetime",
-                    title: isAr ? "باقة مدى الحياة" : "Lifetime Access",
-                    sub: isAr ? "ادفع مرة واحدة بدون تجديد للأبد" : "One-time payment forever",
-                    price: globalSettings?.plus_lifetime_price || 2499,
-                    highlight: false,
-                    badge: isAr ? "VIP" : "VIP",
-                  },
-                ].map((pl: any) => (
-                  <button
-                    key={pl.cycle}
-                    disabled={upgradeBusy}
-                    onClick={() => handleRequestPlus(pl.cycle)}
-                    className={`w-full p-5 rounded-[24px] border text-start flex items-center justify-between gap-3 active:scale-[0.98] transition ${
-                      pl.highlight
-                        ? "border-2 border-emerald-500 bg-emerald-500/10 shadow-md"
-                        : surface
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-display font-extrabold">{pl.title}</span>
-                        {pl.badge && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">
-                            {pl.badge}
-                          </span>
-                        )}
-                      </div>
-                      <p className={`text-[11px] ${muted}`}>{pl.sub}</p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!insForm.name.trim() || !Number(insForm.monthlyAmount)) return;
+                  persistData({ ...data, installments: [{ id: `ins_${Date.now()}`, name: insForm.name, monthlyAmount: Number(insForm.monthlyAmount), totalMonths: Number(insForm.totalMonths) || 12 }, ...data.installments] });
+                  setInsForm({ name: "", monthlyAmount: "", totalMonths: "12" });
+                  showToast(isAr ? "تمت إضافة القسط ✓" : "Installment added ✓");
+                }}
+                className={`p-4 rounded-2xl border space-y-3 ${surface}`}
+              >
+                <h3 className="text-xs font-semibold">{isAr ? "إضافة قسط أو اشتراك جديد" : "Add installment or plan"}</h3>
+                <input value={insForm.name} onChange={(e) => setInsForm({ ...insForm, name: e.target.value })} placeholder={isAr ? "مثال: قسط اللابتوب" : "e.g. Laptop installment"} className={`w-full px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="number" value={insForm.monthlyAmount} onChange={(e) => setInsForm({ ...insForm, monthlyAmount: e.target.value })} placeholder={isAr ? "القسط الشهري" : "Monthly"} className={`px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                  <input type="number" value={insForm.totalMonths} onChange={(e) => setInsForm({ ...insForm, totalMonths: e.target.value })} placeholder={isAr ? "عدد الشهور" : "Months"} className={`px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                </div>
+                <button className="w-full py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "+ إضافة قسط أو اشتراك" : "+ Add Plan"}</button>
+              </form>
+
+              <div className="space-y-2.5">
+                <h3 className="text-sm font-semibold">{isAr ? "القادم قريباً" : "Upcoming"}</h3>
+                {[...data.installments.map((x: any) => ({ ...x, amt: x.monthlyAmount })), ...data.subscriptions.map((x: any) => ({ ...x, amt: x.amount }))].map((item: any) => (
+                  <div key={item.id} className={`p-4 rounded-2xl border flex items-center justify-between ${surface}`}>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center"><Calendar className="w-4 h-4" /></div>
+                      <div><p className="text-xs font-semibold">{item.name}</p><p className={`text-[11px] ${muted}`}>{isAr ? "التزام شهري" : "Monthly"}</p></div>
                     </div>
-                    <div className="text-end shrink-0">
-                      <div className="text-xl font-display font-extrabold money-val">
-                        {pl.price} <span className="text-[11px] font-bold">{isAr ? "ج.م" : "EGP"}</span>
-                      </div>
-                      <span className="text-[10px] font-bold text-emerald-500">{isAr ? "اطلب التفعيل ←" : "Subscribe →"}</span>
-                    </div>
-                  </button>
+                    <span className="text-xs font-semibold money-val">{fmt(item.amt)}</span>
+                  </div>
                 ))}
               </div>
+              {globalSettings?.privacy_policy_url && (
+                <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#10B981]">
+                  <span>{isAr ? "فتح سياسة الخصوصية الكاملة ↗" : "Open full privacy policy ↗"}</span>
+                </a>
+              )}
+            </div>
+          )}
 
-              <p className={`text-[11px] text-center px-2 ${muted}`}>
-                {isAr
-                  ? "بالاشتراك فإنك توافق على سياسة الاستخدام وعدم استرداد المبالغ المدفوعة."
-                  : "By subscribing, you agree to our Terms & Non-Refundable Policy."}
-              </p>
+          {/* ==================== SUB-VIEW: SAVINGS, ASSETS & ZAKAT (07-savings.png) ==================== */}
+          {view === "savings" && (
+            <div className="space-y-5">
+              <div className={`p-5 rounded-2xl border space-y-1 ${surface}`}>
+                <p className={`text-xs ${muted}`}>{isAr ? "مدخراتك الحالية" : "Current savings"}</p>
+                <div className="text-3xl font-semibold money-val">{fmt(data.goals.reduce((s: number, g: any) => s + Number(g.savedAmount || 0), 0))}</div>
+              </div>
 
-              {/* Promo Code + Friend Referral */}
-              <div className="grid grid-cols-1 gap-3">
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!promoCode.trim()) return;
-                    setPromoBusy(true);
-                    setPromoMsg("");
-                    try {
-                      const res = await fetch("/api/promo/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promoCode.trim().toUpperCase() }) });
-                      const json = await res.json();
-                      setPromoMsg(json?.message || json?.error || "");
-                      if (res.ok) { setPromoCode(""); await loadAppState(true); }
-                    } finally { setPromoBusy(false); }
-                  }}
-                  className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}
-                >
-                  <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "لديك كود خصم أو تفعيل؟" : "Have a Promo Code?"}</p>
-                  <div className="flex gap-2">
-                    <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                    <button disabled={promoBusy} className="px-5 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
-                  </div>
-                  {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
-                </form>
-
-                {globalSettings?.referrals_enabled !== false && !profile?.referred_by && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!refInput.trim()) return;
-                      setRefBusy(true);
-                      setRefMsg("");
-                      try {
-                        const res = await fetch("/api/referral/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: refInput.trim().toUpperCase() }) });
-                        const json = await res.json();
-                        setRefMsg(json?.message || json?.error || "");
-                        if (res.ok) { setRefInput(""); await loadAppState(true); }
-                      } finally { setRefBusy(false); }
-                    }}
-                    className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}
-                  >
-                    <p className="text-xs font-extrabold flex items-center gap-1.5"><Gift className="w-4 h-4 text-blue-500" /> {isAr ? "كود دعوة من صديق (أيام Plus مجانية)" : "Friend Referral Code"}</p>
-                    <div className="flex gap-2">
-                      <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                      <button disabled={refBusy} className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">{isAr ? "أهدافك" : "Your goals"}</h3>
+                {data.goals.map((g: any) => {
+                  const pct = Math.min(100, Math.round(((Number(g.savedAmount) || 0) / Math.max(1, Number(g.targetAmount) || 1)) * 100));
+                  return (
+                    <div key={g.id} className={`p-4 rounded-2xl border space-y-2.5 ${surface}`}>
+                      <div className="flex justify-between items-center"><span className="text-sm font-semibold">{g.name}</span><span className="text-xs font-semibold text-[#10B981]">{pct}%</span></div>
+                      <div className="text-lg font-semibold money-val">{fmt(g.savedAmount)}</div>
+                      <div className="h-2 rounded-full bg-slate-500/15 overflow-hidden"><div className="h-full bg-[#10B981] rounded-full" style={{ width: `${pct}%` }} /></div>
+                      <p className={`text-[11px] ${muted}`}>{isAr ? `من هدف ${fmt(g.targetAmount)}` : `of ${fmt(g.targetAmount)} goal`}</p>
                     </div>
-                    {refMsg && <p className="text-xs font-bold text-emerald-500">{refMsg}</p>}
-                  </form>
-                )}
+                  );
+                })}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!goalForm.name.trim() || !Number(goalForm.targetAmount)) return;
+                    persistData({ ...data, goals: [...data.goals, { id: `g_${Date.now()}`, name: goalForm.name, targetAmount: Number(goalForm.targetAmount), savedAmount: Number(goalForm.savedAmount) || 0 }] });
+                    setGoalForm({ name: "", targetAmount: "", savedAmount: "0" });
+                  }}
+                  className={`p-4 rounded-2xl border grid grid-cols-3 gap-2 ${surface}`}
+                >
+                  <input value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} placeholder={isAr ? "اسم الهدف" : "Goal"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                  <input type="number" value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} placeholder={isAr ? "المستهدف" : "Target"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                  <button className="py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "+ هدف" : "+ Add"}</button>
+                </form>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">{isAr ? "حاسبة الزكاة" : "Zakat calculator"}</h3>
+                  <span className="text-[10px] font-semibold text-[#10B981]">PLUS</span>
+                </div>
+                <div className={`p-5 rounded-2xl border space-y-3 ${surface}`}>
+                  <p className={`text-xs ${muted}`}>{isAr ? "النصاب المرجعي: قيمة 85 جم ذهب عيار 24." : "Nisab reference: 85g of 24K gold."}</p>
+                  <div className={`p-3.5 rounded-xl border flex justify-between items-center text-xs ${inputCls}`}>
+                    <span className={muted}>{isAr ? "الأموال المحتسبة" : "Eligible wealth"}</span>
+                    <span className="font-semibold money-val">{fmt(metrics.totalBalance)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className={muted}>{isAr ? "الزكاة التقديرية (2.5%)" : "Est. Zakat (2.5%)"}</span>
+                    <span className="text-base font-semibold text-[#10B981] money-val">{isPlus ? fmt(Math.round(metrics.totalBalance * 0.025)) : "PLUS"}</span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
-          {view === "profile" && (
+          {/* ==================== SUB-VIEW: TOOLS — GAM'EYA, CHALLENGES & TRAVEL (07-tools.png) ==================== */}
+          {view === "tools" && (
+            <div className="space-y-5">
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">{isAr ? "جمعيتك" : "Your Gam'eya"}</h3>
+                {(data.gameyas || []).map((g: any) => (
+                  <div key={g.id} className={`p-4 rounded-2xl border space-y-2 ${surface}`}>
+                    <div className="flex justify-between items-center"><span className="text-sm font-semibold">{g.name}</span><span className="px-2 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-[10px] font-semibold">{isAr ? "نشطة" : "Active"}</span></div>
+                    <div className="text-xl font-semibold money-val">{fmt(g.monthlyShare)}</div>
+                    <p className={`text-[11px] ${muted}`}>{isAr ? `دورك رقم ${g.payoutMonth} من ${g.totalMembers}` : `Turn ${g.payoutMonth} of ${g.totalMembers}`}</p>
+                  </div>
+                ))}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!gameyaForm.name.trim() || !Number(gameyaForm.monthlyShare)) return;
+                    persistData({ ...data, gameyas: [...(data.gameyas || []), { id: `gm_${Date.now()}`, ...gameyaForm, monthlyShare: Number(gameyaForm.monthlyShare) }] });
+                    setGameyaForm({ ...gameyaForm, name: "", monthlyShare: "" });
+                  }}
+                  className={`p-4 rounded-2xl border grid grid-cols-3 gap-2 ${surface}`}
+                >
+                  <input value={gameyaForm.name} onChange={(e) => setGameyaForm({ ...gameyaForm, name: e.target.value })} placeholder={isAr ? "اسم الجمعية" : "Name"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                  <input type="number" value={gameyaForm.monthlyShare} onChange={(e) => setGameyaForm({ ...gameyaForm, monthlyShare: e.target.value })} placeholder={isAr ? "القسط" : "Share"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                  <button className="py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "+ إضافة" : "+ Add"}</button>
+                </form>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">{isAr ? "تحدّي التوفير" : "Savings challenge"}</h3>
+                {(data.challenges || []).map((ch: any) => (
+                  <div key={ch.id} className={`p-4 rounded-2xl border space-y-3 ${surface}`}>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm font-semibold">{ch.title}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-[10px] font-semibold">{isAr ? `اليوم ${ch.doneDays || 0}` : `Day ${ch.doneDays || 0}`}</span>
+                    </div>
+                    <button
+                      onClick={() => persistData({ ...data, challenges: data.challenges.map((x: any) => x.id === ch.id ? { ...x, doneDays: (x.doneDays || 0) + 1 } : x) })}
+                      className="w-full py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold"
+                    >
+                      {isAr ? "+1 يوم" : "+1 Day"}
+                    </button>
+                  </div>
+                ))}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!challengeForm.title.trim()) return;
+                    persistData({ ...data, challenges: [...(data.challenges || []), { id: `ch_${Date.now()}`, title: challengeForm.title, targetDays: Number(challengeForm.targetDays) || 30, doneDays: 0 }] });
+                    setChallengeForm({ title: "", targetDays: "30" });
+                  }}
+                  className={`p-4 rounded-2xl border flex gap-2 ${surface}`}
+                >
+                  <input value={challengeForm.title} onChange={(e) => setChallengeForm({ ...challengeForm, title: e.target.value })} placeholder={isAr ? "مثال: 30 يوم على هدف واحد" : "30-day challenge"} className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                  <button className="px-4 py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold shrink-0">{isAr ? "ابدأ" : "Start"}</button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SUB-VIEW: DECISION SIMULATOR (07-simulator.png) ==================== */}
+          {view === "simulator" && (
             <div className="space-y-4">
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <h2 className="text-2xl font-semibold leading-snug">{isAr ? "قبل ما تشتري، شوف الصورة كاملة." : "See the full picture before you buy."}</h2>
+              <input value={sim.name} onChange={(e) => setSim({ ...sim, name: e.target.value })} placeholder={isAr ? "اسم المنتج (مثال: سماعات جديدة)" : "Product name"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              <input type="number" value={sim.price} onChange={(e) => setSim({ ...sim, price: Number(e.target.value) })} placeholder={isAr ? "السعر" : "Price"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+              <div className={`grid grid-cols-2 p-1 rounded-2xl border ${surface}`}>
+                <button onClick={() => setSim({ ...sim, mode: "cash" })} className={`py-2.5 rounded-xl text-xs font-semibold ${sim.mode === "cash" ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]") : muted}`}>{isAr ? "كاش" : "Cash"}</button>
+                <button onClick={() => setSim({ ...sim, mode: "installment" })} className={`py-2.5 rounded-xl text-xs font-semibold ${sim.mode === "installment" ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117]") : muted}`}>{isAr ? "تقسيط" : "Installment"}</button>
+              </div>
+              {(() => {
+                const hourly = (Number(data.settings.monthlyIncome) || 18000) / (Number(data.settings.monthlyWorkHours) || 160);
+                const hrs = hourly > 0 ? (sim.price / hourly).toFixed(1) : "0";
+                const after = metrics.safeToSpend - (sim.mode === "cash" ? sim.price : Math.round(sim.price / 12));
+                return (
+                  <>
+                    <div className={`p-4 rounded-2xl border space-y-2 ${surface}`}>
+                      <div className="flex items-center justify-between">
+                        <Clock className="w-4 h-4 text-slate-400" />
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-xs font-semibold">{hrs} {isAr ? "ساعة شغل" : "work hours"}</span>
+                      </div>
+                      <p className={`text-[11px] ${muted}`}>{isAr ? `على أساس دخل ${fmt(data.settings.monthlyIncome || 18000)} و ${data.settings.monthlyWorkHours || 160} ساعة شهرياً.` : "Based on your monthly income & work hours."}</p>
+                    </div>
+                    <div className={`p-5 rounded-2xl border space-y-3 ${surface}`}>
+                      <p className={`text-xs ${muted}`}>{isAr ? "المتاح بعد الشراء" : "Safe to spend after"}</p>
+                      <div className={`text-3xl font-semibold money-val ${after < 0 ? "text-rose-500" : ""}`}>{fmt(after)}</div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* ==================== SUB-VIEW: MIZAN PLUS (07-plus.png) ==================== */}
+          {view === "plus" && !isPlus && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">MIZAN PLUS</span>
+                <h2 className="text-2xl font-semibold leading-snug">{isAr ? "افهم أكثر.\nبمجهود أقل." : "Understand more.\nWith less effort."}</h2>
+                <p className={`text-xs leading-relaxed ${muted}`}>
+                  {isAr ? "المستشار الذكي · التسجيل الصوتي · مسح الفواتير · قوالب الاشتراكات · حاسبة الزكاة · صورة شخصية" : "AI Advisor · Voice Entry · Receipt OCR · Subscription Presets · Zakat · Custom Avatar"}
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {[
+                  { cycle: "yearly", title: isAr ? "السنوية" : "Yearly", badge: isAr ? "الأكثر توفيراً" : "BEST VALUE", sub: isAr ? "كل سنة" : "Per year", price: globalSettings?.plus_yearly_price || 599 },
+                  { cycle: "monthly", title: isAr ? "الشهرية" : "Monthly", badge: isAr ? "مرنة" : "FLEXIBLE", sub: isAr ? "كل شهر" : "Per month", price: globalSettings?.plus_monthly_price || 79 },
+                  { cycle: "lifetime", title: isAr ? "مدى الحياة VIP" : "Lifetime VIP", badge: "VIP", sub: isAr ? "دفعة واحدة" : "One-time payment", price: globalSettings?.plus_lifetime_price || 1499 },
+                ].map((pl: any) => {
+                  const selected = selectedPlusCycle === pl.cycle;
+                  return (
+                    <button
+                      key={pl.cycle}
+                      type="button"
+                      onClick={() => setSelectedPlusCycle(pl.cycle)}
+                      className={`w-full p-5 rounded-2xl border text-start relative space-y-1 transition ${selected ? "border-[#E5C07B] bg-[#E5C07B]/[0.06]" : surface}`}
+                    >
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${selected ? "bg-[#E5C07B]/25 text-[#E5C07B]" : "bg-white/10 text-slate-400"}`}>{pl.badge}</span>
+                      <p className="text-sm font-semibold pt-1">{pl.title}</p>
+                      <div className="text-2xl font-semibold money-val">{pl.price} <span className="text-xs font-normal text-slate-400">EGP</span></div>
+                      <p className={`text-[11px] ${muted}`}>{pl.sub}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <form onSubmit={async (e) => { e.preventDefault(); if (!promoCode.trim()) return; setPromoBusy(true); const res = await fetch("/api/promo/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promoCode.trim().toUpperCase() }) }); const j = await res.json(); setPromoMsg(j?.message || j?.error || ""); if (res.ok) { setPromoCode(""); loadAppState(true); } setPromoBusy(false); }} className="flex gap-2">
+                  <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder={isAr ? "كود الخصم" : "Promo code"} className={`flex-1 min-w-0 px-4 py-3 rounded-2xl border text-xs uppercase ${inputCls}`} />
+                  <button disabled={promoBusy} className="px-4 py-3 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-semibold shrink-0">{isAr ? "تطبيق" : "Apply"}</button>
+                </form>
+                {promoMsg && <p className="text-xs text-[#10B981]">{promoMsg}</p>}
+              </div>
+
+              <div className={`p-3 rounded-xl border text-[11px] text-center ${surface} ${muted}`}>
+                {isAr ? "راجع سياسة الإلغاء وعدم الاسترداد قبل إتمام الاشتراك." : "Review our Cancellation & Non-Refundable Policy before subscribing."}
+              </div>
+
+              <button disabled={upgradeBusy} onClick={() => handleRequestPlus(selectedPlusCycle)} className="w-full py-3.5 rounded-2xl bg-[#E5C07B] text-[#0D1117] text-sm font-semibold">
+                {upgradeBusy ? "..." : isAr ? `متابعة الاشتراك (${selectedPlusCycle === "yearly" ? "السنوي" : selectedPlusCycle === "monthly" ? "الشهري" : "مدى الحياة"})` : "Continue Subscription"}
+              </button>
+            </div>
+          )}
+
+          {/* ==================== SUB-VIEW: SETTINGS (08-settings, 08-subscription, 08-notifications, 08-security, 08-data, 08-delete) ==================== */}
+          {view === "profile" && (
+            <div className="space-y-5">
+              {/* 2x3 Tab Grid matching 08-settings.png */}
+              <div className={`grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border ${surface}`}>
                 {[
                   { id: "account", label: isAr ? "حسابي" : "Account" },
-                  { id: "subscription", label: isAr ? "الاشتراك والدعوات" : "Plan & Invite" },
-                  { id: "notifications", label: isAr ? "الإشعارات" : "Notifications" },
+                  { id: "subscription", label: isAr ? "الاشتراك" : "Plan" },
+                  { id: "notifications", label: isAr ? "الإشعارات" : "Alerts" },
                   { id: "security", label: isAr ? "الأمان" : "Security" },
                   { id: "privacy", label: isAr ? "البيانات" : "Data" },
                   { id: "danger", label: isAr ? "مسح الحساب" : "Delete" },
-                ].map((s) => (
-                  <button key={s.id} onClick={() => setSettingsSubTab(s.id as SettingsSubTab)} className={`px-4 py-2 rounded-full text-xs font-extrabold shrink-0 border ${settingsSubTab === s.id ? "bg-blue-600 text-white border-blue-600" : surface}`}>
-                    {s.label}
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setSettingsSubTab(tab.id as SettingsSubTab)}
+                    className={`py-2 rounded-xl text-[11px] font-semibold transition ${settingsSubTab === tab.id ? (isDark ? "bg-[#0D1117] text-white" : "bg-[#F7F8FA] text-[#0D1117] shadow-xs") : muted}`}
+                  >
+                    {tab.label}
                   </button>
                 ))}
               </div>
 
+              {/* 1. ACCOUNT (08-settings.png) */}
               {settingsSubTab === "account" && (
-                <form onSubmit={async (e) => { e.preventDefault(); await persistData(data, { fullName: accountName, country: accountCountry, age: accountAge ? Number(accountAge) : null, gender: accountGender }); setProfile((p: any) => ({ ...p, full_name: accountName, country: accountCountry, age: accountAge ? Number(accountAge) : null, gender: accountGender })); showToast(isAr ? "تم حفظ جميع بياناتك بنجاح" : "Saved!"); }} className={`p-4 rounded-[24px] border space-y-3.5 ${surface}`}>
-                  <div className="flex justify-between items-center text-xs pb-3 border-b border-slate-500/10">
-                    <div className="flex items-center gap-1.5">
-                      <Hash className="w-4 h-4 text-blue-500" />
-                      <span>User ID: <strong className="font-mono text-blue-500">{profile?.user_code}</strong></span>
-                      <button type="button" onClick={() => { navigator.clipboard?.writeText(profile?.user_code || ""); showToast(isAr ? "تم النسخ" : "Copied"); }} className="p-1 text-slate-400"><Copy className="w-3.5 h-3.5" /></button>
-                    </div>
-                    <button type="button" onClick={() => persistData({ ...data, settings: { ...data.settings, lang: isAr ? "en" : "ar" } })} className="px-3 py-1.5 rounded-full bg-blue-500/15 text-blue-500 font-bold flex items-center gap-1"><Globe className="w-3.5 h-3.5" /> {isAr ? "English" : "العربية"}</button>
-                  </div>
-
-                  {/* Profile Picture Upload (Plus Exclusive) */}
-                  <div className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"}`}>
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-[#14191F] text-[#E5C07B] font-display font-extrabold flex items-center justify-center overflow-hidden border border-[#E5C07B]/30">
+                      <div className="w-12 h-12 rounded-full bg-[#133A2E] text-[#10B981] font-semibold flex items-center justify-center overflow-hidden">
                         {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : firstName.charAt(0).toUpperCase()}
                       </div>
                       <div>
-                        <p className="text-xs font-extrabold flex items-center gap-1.5">
-                          <span>{isAr ? "الصورة الشخصية" : "Profile Photo"}</span>
-                          {!isPlus && <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[9px] font-extrabold">PLUS</span>}
-                        </p>
-                        <p className={`text-[10px] ${muted}`}>{isPlus ? (isAr ? "اختر صورة من جهازك" : "Upload from device") : (isAr ? "ميزة حصرية لمشتركي Plus" : "Exclusive to Plus")}</p>
+                        <p className="text-sm font-semibold">{accountName || firstName}</p>
+                        <label className="text-[11px] font-medium text-[#10B981] cursor-pointer">
+                          {isAr ? "تغيير الصورة · PLUS" : "Change photo · PLUS"}
+                          <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                        </label>
                       </div>
                     </div>
-                    <label className="px-3.5 py-2 rounded-xl bg-[#14191F] text-white text-[11px] font-bold cursor-pointer active:scale-95 transition">
-                      <span>{isAr ? "تغيير الصورة" : "Upload"}</span>
-                      <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
-                    </label>
                   </div>
 
-                  <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الاسم الكامل" : "Full Name"}</label><input value={accountName} onChange={(e) => setAccountName(e.target.value)} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${inputCls}`} /></div>
-                  <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "البريد الإلكتروني" : "Email"}</label><input disabled value={profile?.email || ""} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm opacity-60 ${inputCls}`} /></div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "رقم الهاتف" : "Phone"}</label><input value={data.settings.phone || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, phone: e.target.value } })} placeholder="010xxxxxxxx" className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الوظيفة / التخصص" : "Job / Role"}</label><input value={data.settings.bio || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, bio: e.target.value } })} placeholder={isAr ? "مصمم، مهندس..." : "Designer..."} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                  <div className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs ${inputCls}`}>
+                    <span className="font-mono font-semibold">{profile?.user_code || "MZ-10001"}</span>
+                    <button onClick={() => { navigator.clipboard?.writeText(profile?.user_code || ""); showToast(isAr ? "تم النسخ" : "Copied"); }} className="text-slate-400 hover:text-[#10B981]"><Copy className="w-4 h-4" /></button>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "البلد" : "Country"}</label><select value={accountCountry} onChange={(e) => setAccountCountry(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="">--</option>{ARAB_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "العمر" : "Age"}</label><input type="number" value={accountAge} onChange={(e) => setAccountAge(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الجنس" : "Gender"}</label><select value={accountGender} onChange={(e) => setAccountGender(e.target.value)} className={`w-full px-2.5 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="">--</option><option value="male">{isAr ? "ذكر" : "Male"}</option><option value="female">{isAr ? "أنثى" : "Female"}</option></select></div>
+
+                  <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "الاسم" : "Full Name"}</label><input value={accountName} onChange={(e) => setAccountName(e.target.value)} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "البلد" : "Country"}</label><select value={accountCountry} onChange={(e) => setAccountCountry(e.target.value)} className={`w-full px-3 py-3 rounded-2xl border text-xs ${inputCls}`}>{ARAB_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+                    <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "العمر" : "Age"}</label><input type="number" value={accountAge} onChange={(e) => setAccountAge(e.target.value)} className={`w-full px-3 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "العملة الأساسية" : "Currency"}</label><select value={data.settings.baseCurrency} onChange={(e) => setData({ ...data, settings: { ...data.settings, baseCurrency: e.target.value } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`}><option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option></select></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الدخل الشهري" : "Monthly Income"}</label><input type="number" value={data.settings.monthlyIncomeTarget || 0} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyIncomeTarget: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "الادخار المحجوز شهرياً" : "Reserved Savings"}</label><input type="number" value={data.settings.reservedSavingsMonthly || 0} onChange={(e) => setData({ ...data, settings: { ...data.settings, reservedSavingsMonthly: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
-                    <div><label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "ساعات العمل شهرياً" : "Work Hours"}</label><input type="number" value={data.settings.monthlyWorkHours || 160} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyWorkHours: Number(e.target.value) } })} className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} /></div>
+                    <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "العملة" : "Currency"}</label><select value={data.settings.baseCurrency} onChange={(e) => persistData({ ...data, settings: { ...data.settings, baseCurrency: e.target.value } })} className={`w-full px-3 py-3 rounded-2xl border text-xs font-semibold ${inputCls}`}><option value="EGP">EGP</option><option value="SAR">SAR</option><option value="AED">AED</option><option value="USD">USD</option></select></div>
+                    <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "اللغة" : "Language"}</label><select value={lang} onChange={(e) => persistData({ ...data, settings: { ...data.settings, lang: e.target.value } })} className={`w-full px-3 py-3 rounded-2xl border text-xs font-semibold ${inputCls}`}><option value="ar">العربية</option><option value="en">English</option></select></div>
                   </div>
-                  <button type="submit" className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-extrabold active:scale-95 transition">{isAr ? "حفظ جميع التغييرات" : "Save All Changes"}</button>
-                </form>
-              )}
-
-              {settingsSubTab === "subscription" && (
-                <div className="space-y-4">
-                  <div className={`p-4 rounded-[24px] border space-y-3 ${surface}`}>
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-extrabold">{isAr ? "باقتك الحالية:" : "Current Plan:"}</p>
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-xs font-extrabold">
-                        {isPlus ? (profile?.plan_billing_cycle === "lifetime" ? (isAr ? "Plus مدى الحياة" : "Plus Lifetime") : (isAr ? "Plus نشط" : "Plus Active")) : "Free"}
-                      </span>
-                    </div>
-                    {isPlus && profile?.plan_expires_at && profile?.plan_billing_cycle !== "lifetime" && (
-                      <p className={`text-[11px] ${muted}`}>{isAr ? "ساري حتى:" : "Valid until:"} {new Date(profile.plan_expires_at).toLocaleDateString("ar-EG")}</p>
-                    )}
-                    {!isPlus && (
-                      <button onClick={() => navigateTo("plus")} className="w-full py-2.5 rounded-xl bg-[#14191F] text-[#E5C07B] text-xs font-extrabold">
-                        {isAr ? "عرض باقات الترقية إلى Plus" : "View Plus Plans"}
-                      </button>
-                    )}
-                    {isPlus && (
-                      <div className="pt-2 border-t border-slate-500/10 space-y-2">
-                        <p className={`text-[11px] leading-relaxed ${muted}`}>
-                          {isAr
-                            ? "ملاحظة: وفقاً لسياسة الإلغاء، جميع المبالغ المدفوعة للاشتراكات غير قابلة للاسترداد نهائياً."
-                            : "Note: Per our cancellation policy, all subscription payments are strictly non-refundable."}
-                        </p>
-                        <button
-                          onClick={() => setShowCancelSubModal(true)}
-                          className="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold transition"
-                        >
-                          {isAr ? "إلغاء اشتراك Plus" : "Cancel Plus Subscription"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Referral Section: Your Code + Redeem Friend's Code */}
-                  {globalSettings?.referrals_enabled !== false && (
-                    <div className={`p-4 rounded-[24px] border space-y-3.5 ${surface}`}>
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-extrabold flex items-center gap-1.5"><Gift className="w-4 h-4 text-emerald-500" /> {isAr ? "نظام الدعوات (أيام Plus مجانية)" : "Referral Program"}</h4>
-                        <span className={`text-[11px] font-bold ${muted}`}>{isAr ? `دعواتك: ${profile?.referrals_count || 0}` : `Invites: ${profile?.referrals_count || 0}`}</span>
-                      </div>
-
-                      <div className={`p-3 rounded-xl flex justify-between items-center text-xs ${isDark ? "bg-white/5" : "bg-slate-100"}`}>
-                        <span>{isAr ? "كود دعوتك:" : "Your Code:"} <strong className="font-mono text-emerald-500">{profile?.referral_code || profile?.user_code}</strong></span>
-                        <button onClick={() => { navigator.clipboard?.writeText(profile?.referral_code || profile?.user_code || ""); showToast(isAr ? "تم نسخ كود الدعوة" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-[#10B981] text-[#0D1117] font-bold">{isAr ? "نسخ" : "Copy"}</button>
-                      </div>
-
-                      {!profile?.referred_by ? (
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (!refInput.trim()) return;
-                            setRefBusy(true);
-                            setRefMsg("");
-                            try {
-                              const res = await fetch("/api/referral/redeem", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ code: refInput.trim().toUpperCase() }),
-                              });
-                              const json = await res.json();
-                              setRefMsg(json?.message || json?.error || "");
-                              if (res.ok) {
-                                setRefInput("");
-                                await loadAppState(true);
-                              }
-                            } finally {
-                              setRefBusy(false);
-                            }
-                          }}
-                          className="space-y-2 pt-2 border-t border-slate-500/10"
-                        >
-                          <label className={`block text-[11px] font-bold ${muted}`}>{isAr ? "لديك كود دعوة من صديق؟ أدخله هنا:" : "Enter a friend's referral code:"}</label>
-                          <div className="flex gap-2">
-                            <input value={refInput} onChange={(e) => setRefInput(e.target.value.toUpperCase())} placeholder="MZ-10001" className={`flex-1 min-w-0 w-full px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                            <button disabled={refBusy} className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0">{refBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
-                          </div>
-                          {refMsg && <p className="text-xs font-bold text-emerald-500">{refMsg}</p>}
-                        </form>
-                      ) : (
-                        <p className="text-[11px] font-bold text-emerald-500">{isAr ? "✓ تم استخدام كود دعوة على حسابك بنجاح." : "✓ Referral code already redeemed."}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Admin Promo Code Redeem */}
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!promoCode.trim()) return;
-                      setPromoBusy(true);
-                      setPromoMsg("");
-                      try {
-                        const res = await fetch("/api/promo/redeem", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ code: promoCode.trim().toUpperCase() }),
-                        });
-                        const json = await res.json();
-                        setPromoMsg(json?.message || json?.error || "");
-                        if (res.ok) {
-                          setPromoCode("");
-                          await loadAppState(true);
-                        }
-                      } finally {
-                        setPromoBusy(false);
-                      }
-                    }}
-                    className={`p-4 rounded-[24px] border space-y-2.5 ${surface}`}
-                  >
-                    <p className="text-xs font-extrabold flex items-center gap-1.5"><Tag className="w-4 h-4 text-[#D4AF37]" /> {isAr ? "كود خصم أو تفعيل من الإدارة" : "Admin Promo Code"}</p>
-                    <div className="flex gap-2">
-                      <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="MIZAN50" className={`flex-1 min-w-0 w-full px-3 py-2.5 rounded-xl border text-xs uppercase font-bold ${inputCls}`} />
-                      <button disabled={promoBusy} className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold shrink-0">{promoBusy ? "..." : isAr ? "تفعيل" : "Apply"}</button>
-                    </div>
-                    {promoMsg && <p className="text-xs font-bold text-emerald-500">{promoMsg}</p>}
-                  </form>
+                  <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "الدخل الشهري" : "Monthly Income"}</label><input type="number" value={data.settings.monthlyIncome || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyIncome: Number(e.target.value) } })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
+                  <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "الادخار المحجوز" : "Reserved Savings"}</label><input type="number" value={data.settings.monthlySavingsGoal || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlySavingsGoal: Number(e.target.value) } })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
+                  <button onClick={() => { persistData(data, { fullName: accountName, country: accountCountry, age: accountAge, gender: accountGender }); showToast(isAr ? "تم حفظ التعديلات ✓" : "Saved ✓"); }} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">
+                    {isAr ? "حفظ التعديلات" : "Save Changes"}
+                  </button>
                 </div>
               )}
 
-              {settingsSubTab === "notifications" && (
-                <div className={`p-5 rounded-[24px] border space-y-4 ${surface}`}>
-                  <div className="flex items-center gap-2.5 pb-2 border-b border-slate-500/10">
-                    <div className="w-10 h-10 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center"><Bell className="w-5 h-5" /></div>
-                    <div>
-                      <h3 className="text-sm font-display font-extrabold">{isAr ? "إعدادات إشعارات التطبيق" : "App Notifications"}</h3>
-                      <p className={`text-[11px] ${muted}`}>{isAr ? "تحكم في التذكيرات اليومية ومواعيد الأقساط" : "Manage daily & bill reminders"}</p>
-                    </div>
+              {/* 2. SUBSCRIPTION & INVITES (08-subscription.png) */}
+              {settingsSubTab === "subscription" && (
+                <div className="space-y-4">
+                  <div className={`p-5 rounded-2xl border space-y-3 ${surface}`}>
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">{isPlus ? "PLUS" : "FREE"}</span>
+                    <h3 className="text-lg font-semibold">{isPlus ? (isAr ? "باقتك مفعّلة" : "Your Plus plan is active") : (isAr ? "أنت على الباقة المجانية" : "You are on the Free plan")}</h3>
+                    {profile?.plan_expires_at && <p className={`text-xs ${muted}`}>{isAr ? "تاريخ الانتهاء:" : "Expires:"} {new Date(profile.plan_expires_at).toLocaleDateString(isAr ? "ar-EG" : "en-US")}</p>}
+                    {isPlus ? (
+                      <button onClick={() => setShowCancelSubModal(true)} className={`w-full py-3 rounded-xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "إلغاء اشتراك Plus" : "Cancel Plus Subscription"}</button>
+                    ) : (
+                      <button onClick={() => navigateTo("plus")} className="w-full py-3 rounded-xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold">{isAr ? "ترقية إلى Plus" : "Upgrade to Plus"}</button>
+                    )}
                   </div>
 
                   <div className="space-y-3">
-                    <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-500/5 cursor-pointer text-xs font-bold">
-                      <div>
-                        <p>{isAr ? "تذكير يومي لإضافة المعاملات" : "Daily Transaction Reminder"}</p>
-                        <p className={`text-[10px] font-normal ${muted}`}>{isAr ? "تنبيه يومي لتسجيل مصاريفك قبل النوم" : "Daily reminder to log expenses"}</p>
-                      </div>
-                      <input type="checkbox" checked={data.settings.notifDailyReminder !== false} onChange={() => persistData({ ...data, settings: { ...data.settings, notifDailyReminder: !(data.settings.notifDailyReminder !== false) } })} className="w-4 h-4 accent-emerald-500" />
-                    </label>
+                    <h3 className="text-sm font-semibold">{isAr ? "شارك الوضوح" : "Share clarity"}</h3>
+                    <div className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs ${inputCls}`}>
+                      <span className="font-mono font-semibold">{profile?.referral_code || profile?.user_code || "MIZAN"}</span>
+                      <button onClick={() => { navigator.clipboard?.writeText(profile?.referral_code || profile?.user_code || ""); showToast(isAr ? "تم نسخ كود الدعوة" : "Copied"); }} className="text-[#10B981]"><Copy className="w-4 h-4" /></button>
+                    </div>
+                    <div className={`p-4 rounded-2xl border flex items-center justify-between ${surface}`}>
+                      <span className={`text-xs ${muted}`}>{isAr ? "دعوات مكتملة" : "Completed referrals"}</span>
+                      <span className="text-lg font-semibold money-val">{profile?.referrals_count || 0}</span>
+                    </div>
+                    <form onSubmit={async (e) => { e.preventDefault(); if (!promoCode.trim()) return; setPromoBusy(true); const res = await fetch("/api/promo/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promoCode.trim().toUpperCase() }) }); const j = await res.json(); showToast(j?.message || j?.error || ""); if (res.ok) { setPromoCode(""); loadAppState(true); } setPromoBusy(false); }} className="space-y-2.5">
+                      <input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder={isAr ? "أدخل كود الخصم أو التفعيل" : "Enter promo code"} className={`w-full px-4 py-3 rounded-2xl border text-xs uppercase ${inputCls}`} />
+                      <button disabled={promoBusy} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "تطبيق الكود" : "Apply Code"}</button>
+                    </form>
+                  </div>
+                </div>
+              )}
 
+              {/* 3. NOTIFICATIONS (08-notifications.png) */}
+              {settingsSubTab === "notifications" && (
+                <div className="space-y-4">
+                  <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
+                    <div className="p-4 flex items-center justify-between gap-3">
+                      <div><p className="text-xs font-semibold">{isAr ? "التذكير اليومي" : "Daily reminder"}</p><p className={`text-[11px] ${muted}`}>{isAr ? "سجّل مصروفك في الوقت المناسب لك." : "Log expenses at your preferred time."}</p></div>
+                      <TogglePill checked={data.settings.notifDailyReminder !== false} onToggle={() => persistData({ ...data, settings: { ...data.settings, notifDailyReminder: !(data.settings.notifDailyReminder !== false) } })} />
+                    </div>
                     {data.settings.notifDailyReminder !== false && (
-                      <div className="flex items-center justify-between px-3 text-xs">
-                        <span className={`font-bold ${muted}`}>{isAr ? "وقت التذكير اليومي:" : "Reminder Time:"}</span>
-                        <input type="time" value={data.settings.notifDailyTime || "21:00"} onChange={(e) => persistData({ ...data, settings: { ...data.settings, notifDailyTime: e.target.value } })} className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${inputCls}`} />
+                      <div className="p-4 flex items-center justify-between">
+                        <span className={`text-xs ${muted}`}>{isAr ? "وقت التذكير" : "Reminder time"}</span>
+                        <input type="time" value={data.settings.notifDailyTime || "21:00"} onChange={(e) => persistData({ ...data, settings: { ...data.settings, notifDailyTime: e.target.value } })} className={`px-3 py-1.5 rounded-xl border text-xs font-semibold ${inputCls}`} />
                       </div>
                     )}
-
-                    <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-500/5 cursor-pointer text-xs font-bold">
-                      <span>{isAr ? "تذكير قبل ميعاد القسط أو الاشتراك بيومين" : "2-Day Advance Bills Reminder"}</span>
-                      <input type="checkbox" checked={data.settings.notifBillsReminder !== false} onChange={() => persistData({ ...data, settings: { ...data.settings, notifBillsReminder: !(data.settings.notifBillsReminder !== false) } })} className="w-4 h-4 accent-emerald-500" />
-                    </label>
-
-                    <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-500/5 cursor-pointer text-xs font-bold">
-                      <span>{isAr ? "تنبيهات تجاوز الميزانية والتسرب المالي" : "Budget & Leak Alerts"}</span>
-                      <input type="checkbox" checked={data.settings.notifBudgetAlert !== false} onChange={() => persistData({ ...data, settings: { ...data.settings, notifBudgetAlert: !(data.settings.notifBudgetAlert !== false) } })} className="w-4 h-4 accent-emerald-500" />
-                    </label>
-
-                    <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-500/5 cursor-pointer text-xs font-bold">
-                      <span>{isAr ? "عروض وإشعارات إدارة التطبيق" : "Offers & Announcements"}</span>
-                      <input type="checkbox" checked={data.settings.notifAdminOffers !== false} onChange={() => persistData({ ...data, settings: { ...data.settings, notifAdminOffers: !(data.settings.notifAdminOffers !== false) } })} className="w-4 h-4 accent-emerald-500" />
-                    </label>
+                    <div className="p-4 flex items-center justify-between">
+                      <span className="text-xs font-semibold">{isAr ? "تذكير الأقساط قبل يومين" : "2-day bill reminders"}</span>
+                      <TogglePill checked={data.settings.notifBillsReminder !== false} onToggle={() => persistData({ ...data, settings: { ...data.settings, notifBillsReminder: !(data.settings.notifBillsReminder !== false) } })} />
+                    </div>
+                    <div className="p-4 flex items-center justify-between">
+                      <div><p className="text-xs font-semibold">{isAr ? "تنبيهات الميزانية" : "Budget alerts"}</p><p className={`text-[11px] ${muted}`}>{isAr ? "عند الاقتراب من الحد المحدد." : "When nearing your limit."}</p></div>
+                      <TogglePill checked={data.settings.notifBudgetAlert !== false} onToggle={() => persistData({ ...data, settings: { ...data.settings, notifBudgetAlert: !(data.settings.notifBudgetAlert !== false) } })} />
+                    </div>
+                    <div className="p-4 flex items-center justify-between">
+                      <div><p className="text-xs font-semibold">{isAr ? "عروض الإدارة" : "Offers & updates"}</p><p className={`text-[11px] ${muted}`}>{isAr ? "تنبيهات المميزات والعروض الجديدة." : "New features & offers."}</p></div>
+                      <TogglePill checked={data.settings.notifAdminOffers !== false} onToggle={() => persistData({ ...data, settings: { ...data.settings, notifAdminOffers: !(data.settings.notifAdminOffers !== false) } })} />
+                    </div>
                   </div>
+                  <button onClick={() => showToast(isAr ? "تم حفظ الإعدادات ✓" : "Settings saved ✓")} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "حفظ الإعدادات" : "Save Settings"}</button>
+                  <button onClick={async () => { const msg = await requestAndScheduleReminders(data.installments, data.subscriptions, isAr); showToast(msg); }} className={`w-full py-3.5 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "إرسال إشعار تجريبي" : "Send Test Notification"}</button>
+                </div>
+              )}
 
+              {/* 4. SECURITY (08-security.png) */}
+              {settingsSubTab === "security" && (
+                <div className="space-y-4">
+                  <div className={`p-4 rounded-2xl border flex items-center gap-3 ${surface}`}>
+                    <ShieldCheck className="w-5 h-5 text-[#10B981]" />
+                    <span className="text-xs font-semibold">{isAr ? "دخول مريح، وتحكم واضح." : "Comfortable access, clear control."}</span>
+                  </div>
+                  <div className={`p-4 rounded-2xl border flex items-center justify-between ${surface}`}>
+                    <span className="text-xs font-semibold">{isAr ? "قفل التطبيق بالبصمة والـ PIN" : "Lock app with Biometrics & PIN"}</span>
+                    <TogglePill checked={Boolean(data.settings.appLockEnabled)} onToggle={() => persistData({ ...data, settings: { ...data.settings, appLockEnabled: !data.settings.appLockEnabled } })} />
+                  </div>
                   <button
                     onClick={async () => {
-                      const msg = await requestAndScheduleReminders(data.installments, data.subscriptions, isAr);
-                      showToast(msg);
+                      const res = await registerDeviceBiometric(profile?.email || "", profile?.full_name || "", isAr);
+                      if (res.ok) {
+                        persistData({ ...data, settings: { ...data.settings, appLockEnabled: true } });
+                        showToast(res.message || (isAr ? "تم التفعيل ✓" : "Enabled ✓"));
+                      } else { showToast(res.error || "Error"); }
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold"
+                    className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}
                   >
-                    {isAr ? "حفظ وتجربة الإشعارات الآن" : "Save & Test Notifications"}
+                    <Fingerprint className="w-4 h-4 text-[#10B981]" /><span>{isAr ? "تسجيل وتفعيل بصمة الجهاز" : "Register Device Biometrics"}</span>
+                  </button>
+                  <div>
+                    <label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "PIN احتياطي (4 أرقام)" : "Backup PIN (4 digits)"}</label>
+                    <input type="password" inputMode="numeric" maxLength={6} value={data.settings.appPin || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, appPin: e.target.value } })} placeholder="••••" className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                  </div>
+                  <button onClick={() => { persistData(data); showToast(isAr ? "تم حفظ إعدادات الأمان ✓" : "Security saved ✓"); }} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "حفظ إعدادات الأمان" : "Save Security"}</button>
+                  <button onClick={signOut} className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}>
+                    <LogOut className="w-4 h-4" /><span>{isAr ? "تسجيل الخروج" : "Sign Out"}</span>
                   </button>
                 </div>
               )}
 
-              {settingsSubTab === "security" && (
-                <div className="space-y-3">
-                  <div className={`p-4 rounded-[24px] border space-y-3.5 ${surface}`}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Fingerprint className="w-5 h-5 text-emerald-500" />
-                        <div>
-                          <p className="text-xs font-extrabold">{isAr ? "قفل التطبيق بالبصمة ورمز PIN" : "Biometric & PIN Lock"}</p>
-                          <p className={`text-[10px] ${muted}`}>{isAr ? "حماية فورية ببصمة الصباع أو الوجه عند فتح التطبيق" : "Fingerprint / Face unlock on launch"}</p>
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(data.settings.biometricLock)}
-                        onChange={() => persistData({ ...data, settings: { ...data.settings, biometricLock: !data.settings.biometricLock } })}
-                        className="w-4 h-4 accent-emerald-500"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await registerDeviceBiometric(profile?.email || "", profile?.full_name || "", isAr);
-                        if (res.ok) {
-                          await persistData({ ...data, settings: { ...data.settings, biometricLock: true } });
-                          showToast(res.message || (isAr ? "تم تفعيل القفل بنجاح! ✓" : "Lock enabled! ✓"));
-                        } else {
-                          showToast(res.error || "تعذر تفعيل البصمة");
-                        }
-                      }}
-                      className="w-full py-3 rounded-xl bg-[#10B981] hover:opacity-95 text-[#0D1117] text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition"
-                    >
-                      <Fingerprint className="w-4 h-4" />
-                      <span>{hasRegisteredBiometric() ? (isAr ? "إعادة تسجيل بصمة الجهاز ✓" : "Re-register Biometrics ✓") : (isAr ? "تسجيل وتفعيل بصمة الجهاز الآن" : "Register Device Biometrics")}</span>
-                    </button>
-
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${muted}`}>{isAr ? "رمز PIN احتياطي (للفتح في حال عدم توفر البصمة)" : "Backup PIN"}</label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        value={data.settings.appPin || ""}
-                        onChange={(e) => persistData({ ...data, settings: { ...data.settings, appPin: e.target.value } })}
-                        placeholder="1234"
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs ${inputCls}`}
-                      />
-                    </div>
-                  </div>
-                  <ChangePasswordCard isDark={isDark} isAr={isAr} />
-                  <button onClick={signOut} className="w-full py-3.5 rounded-2xl bg-rose-500/15 text-rose-500 text-xs font-extrabold flex items-center justify-center gap-2"><LogOut className="w-4 h-4" /> {isAr ? "تسجيل الخروج" : "Sign Out"}</button>
-                </div>
-              )}
-
+              {/* 5. DATA & BACKUP (08-data.png) */}
               {settingsSubTab === "privacy" && (
-                <div className={`p-5 rounded-[24px] border space-y-4 ${surface}`}>
-                  <h3 className="text-sm font-display font-extrabold">{isAr ? "إدارة بياناتك والنسخ الاحتياطي" : "Data & Backup Management"}</h3>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button onClick={exportProPDF} className="py-3 rounded-xl bg-[#14191F] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"><FileText className="w-4 h-4 text-[#E5C07B]" /> {isAr ? "تقرير PDF" : "Pro PDF"}</button>
-                    <button onClick={exportCSV} className="py-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold flex items-center justify-center gap-1.5"><Download className="w-4 h-4" /> {isAr ? "تصدير CSV" : "Export CSV"}</button>
+                <div className="space-y-4">
+                  <div className={`p-5 rounded-2xl border space-y-3 ${surface}`}>
+                    <h3 className="text-base font-semibold">{isAr ? "نسخة واضحة من أرقامك." : "A clear copy of your numbers."}</h3>
+                    <p className={`text-xs ${muted}`}>{isAr ? "صدّر معاملاتك وراجعها وقت ما تحتاج." : "Export and review your activity anytime."}</p>
+                    <button onClick={exportProPDF} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-semibold flex items-center justify-center gap-2"><Download className="w-4 h-4" /><span>{isAr ? "تصدير تقرير PDF" : "Export PDF Statement"}</span></button>
+                    <button onClick={exportCSV} className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}><Download className="w-4 h-4" /><span>{isAr ? "تصدير ملف CSV" : "Export CSV"}</span></button>
                   </div>
-                  <div className="pt-3 border-t border-slate-500/10 space-y-2">
-                    <p className={`text-[11px] ${muted}`}>{isAr ? "يمكنك مسح وتصفير جميع المعاملات والمحافظ والديون مع الإبقاء على حسابك واشتراكك." : "Reset all financial records to zero while keeping your account & plan."}</p>
-                    <button onClick={() => setShowResetDataModal(true)} className="w-full py-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-extrabold flex items-center justify-center gap-1.5">
-                      <Trash2 className="w-4 h-4" /><span>{isAr ? "مسح وتصفير جميع بيانات التطبيق" : "Wipe All App Data"}</span>
+
+                  <div className="space-y-2.5 pt-2">
+                    <h3 className="text-sm font-semibold">{isAr ? "بداية جديدة" : "Fresh start"}</h3>
+                    <div className="p-4 rounded-2xl bg-[#D94E4E]/[0.07] border border-[#D94E4E]/25 text-xs text-slate-300 leading-relaxed">
+                      {isAr ? "مسح بيانات التطبيق يحذف المعاملات والمحافظ والأهداف المسجلة. حسابك يظل موجوداً." : "Wiping data clears transactions, wallets, and goals. Your account remains active."}
+                    </div>
+                    <button onClick={() => setShowResetDataModal(true)} className="w-full py-3.5 rounded-2xl bg-[#D94E4E] text-white text-xs font-semibold flex items-center justify-center gap-2">
+                      <Trash2 className="w-4 h-4" /><span>{isAr ? "مسح وتصفير جميع البيانات" : "Wipe All App Data"}</span>
                     </button>
                   </div>
                 </div>
               )}
 
+              {/* 6. DELETE ACCOUNT (08-delete.png) */}
               {settingsSubTab === "danger" && (
-                <div className="p-4 rounded-[24px] border border-rose-500/40 bg-rose-500/5 space-y-3">
-                  <p className="text-xs font-extrabold text-rose-500">{isAr ? "اكتب DELETE لمسح حسابك نهائياً" : "Type DELETE to confirm"}</p>
-                  <input value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} placeholder="DELETE" className={`w-full px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
-                  <button disabled={deletingAccount} onClick={async () => { if (deleteConfirmText !== "DELETE") return; setDeletingAccount(true); const res = await fetch("/api/account/delete", { method: "POST" }); if (res.ok) await signOut(); setDeletingAccount(false); }} className="w-full py-3 rounded-xl bg-rose-600 text-white text-xs font-extrabold">{isAr ? "مسح الحساب نهائياً" : "Delete Account"}</button>
+                <div className="space-y-4 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-[#D94E4E]/15 text-[#D94E4E] mx-auto flex items-center justify-center"><Trash2 className="w-6 h-6" /></div>
+                  <div className="space-y-1">
+                    <h3 className="text-xl font-semibold">{isAr ? "حذف الحساب نهائياً." : "Delete account permanently."}</h3>
+                    <p className={`text-xs ${muted}`}>{isAr ? "هيتم حذف حسابك والبيانات المرتبطة به. هذه الخطوة لا يمكن التراجع عنها." : "Your account and all data will be permanently removed."}</p>
+                  </div>
+                  <button onClick={exportCSV} className={`w-full py-3 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}><Download className="w-4 h-4" /><span>{isAr ? "تصدير بياناتي أولاً" : "Export my data first"}</span></button>
+                  <div className="text-start">
+                    <label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "اكتب DELETE للتأكيد" : "Type DELETE to confirm"}</label>
+                    <input value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} placeholder="DELETE" className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                  </div>
+                  <button
+                    disabled={deleteConfirmText !== "DELETE" || deletingAccount}
+                    onClick={async () => {
+                      setDeletingAccount(true);
+                      const res = await fetch("/api/account/delete", { method: "DELETE" });
+                      if (res.ok) await signOut();
+                      setDeletingAccount(false);
+                    }}
+                    className="w-full py-3.5 rounded-2xl bg-[#D94E4E] disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    {deletingAccount ? "..." : isAr ? "حذف حسابي نهائياً" : "Delete My Account"}
+                  </button>
+                  <button onClick={() => setSettingsSubTab("account")} className={`w-full py-3.5 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "الاحتفاظ بحسابي" : "Keep My Account"}</button>
                 </div>
               )}
             </div>
           )}
 
-          {/* ==================== LEGAL: PRIVACY POLICY, TERMS & FULL DISCLAIMER ==================== */}
+          {/* ==================== SUB-VIEW: LEGAL (08-legal.png) ==================== */}
           {view === "legal" && (
             <div className="space-y-4">
-              {/* Highlighted Zero-Liability Legal Disclaimer Banner */}
-              <div className="p-4 rounded-[24px] border border-amber-500/35 bg-amber-500/10 space-y-2 text-xs leading-relaxed">
-                <h3 className="text-sm font-extrabold text-amber-600 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{isAr ? "إخلاء مسؤولية قانونية ومالية كامل" : "Full Legal & Financial Disclaimer"}</span>
-                </h3>
-                <p className={isDark ? "text-slate-200" : "text-slate-700"}>
-                  {isAr
-                    ? "تطبيق «ميزان AI» هو أداة تقنية مساعدة لتنظيم وتتبع الميزانية الشخصية فقط، ولا يُعد بأي حال من الأحوال مستشاراً مالياً أو استثمارياً أو محاسبياً أو ضريبياً أو قانونياً معتمداً. لا تتحمل إدارة التطبيق أو مطوروه أو الجهات التابعة له أي مسؤولية قانونية أو مالية مباشرة أو غير مباشرة عن أي قرارات شراء أو ادخار أو استثمار أو سداد ديون يتخذها المستخدم بناءً على الأرقام أو التحليلات أو توصيات الذكاء الاصطناعي داخل التطبيق."
-                    : "Mizan AI is strictly a personal finance organization tool and does NOT constitute licensed financial, investment, tax, or legal advice. The app management and developers bear zero legal or financial liability for any decisions, losses, or outcomes resulting from using the app."}
+              <div className={`p-4 rounded-2xl border space-y-1 ${surface}`}>
+                <h3 className="text-xs font-semibold">{isAr ? "وضوح قبل الاستخدام" : "Clarity before use"}</h3>
+                <p className={`text-[11px] leading-relaxed ${muted}`}>
+                  {isAr ? "ميزان يساعدك في التنظيم والمتابعة. لا يقدّم ضمانات مالية، ولا يغني عن مراجعة القرارات المهمة." : "Mizan helps you organize and track. It provides no financial guarantees."}
                 </p>
               </div>
-
-              <div className={`p-5 rounded-[24px] border space-y-4 text-xs leading-relaxed ${surface}`}>
-                <h3 className="text-base font-extrabold">{isAr ? "سياسة الخصوصية والشروط والأحكام الكاملة" : "Privacy Policy & Terms of Use"}</h3>
-
-                <div className="space-y-3">
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "1. الخصوصية وحماية البيانات وعدم قراءة رسائل البنك" : "1. Data Privacy & No SMS Access"}</p>
-                    <p className={muted}>{isAr ? "تُحفظ بياناتك المالية (المحافظ، المعاملات، الديون، والأصول) بشكل مشفر ومعزول تماماً تحت معرّف حسابك الخاص. لا يقوم تطبيق ميزان AI بقراءة رسائل SMS البنكية أو الوصول إلى حساباتك المصرفية أو كلمات مرورك البنكية بأي شكل، ولا نقوم ببيع أو مشاركة بياناتك المالية الشخصية مع أي طرف ثالث." : "Your financial entries are encrypted and isolated. Mizan AI never reads bank SMS or accesses banking credentials, and never sells your personal data."}</p>
+              <div className={`rounded-2xl border divide-y ${isDark ? "bg-[#14191F] border-white/[0.08] divide-white/[0.06]" : "bg-white border-slate-200/80 divide-slate-100"}`}>
+                {[
+                  [isAr ? "1. البيانات التي نجمعها" : "1. Data We Collect", isAr ? "نحفظ فقط البيانات التي تسجلها بنفسك داخل التطبيق ولا نصل لرسائل البنك." : "We only store data you enter yourself."],
+                  [isAr ? "2. استخدام البيانات والخصوصية" : "2. Privacy & Encryption", isAr ? "بياناتك مشفرة ومعزولة تماماً ولا تُباع لأي طرف ثالث." : "Your data is encrypted and never sold."],
+                  [isAr ? "3. أمان الحساب ومسؤوليات المستخدم" : "3. Account Security", isAr ? "أنت مسؤول عن حماية جهازك وكلمة مرورك." : "You are responsible for keeping your device secure."],
+                  [isAr ? "4. استخدام الذكاء الاصطناعي" : "4. AI Features", isAr ? "تحليلات الذكاء الاصطناعي استرشادية فقط ويجب مراجعة الأرقام." : "AI insights are advisory only."],
+                  [isAr ? "5. الاشتراكات والدفع" : "5. Subscriptions & Billing", isAr ? "يمكنك الترقية لـ Plus في أي وقت عبر الباقات المتاحة." : "Upgrade to Plus anytime via available plans."],
+                  [isAr ? "6. الإلغاء وعدم الاسترداد" : "6. Cancellation & Non-Refundable", isAr ? "يمكن إلغاء الاشتراك في أي وقت، وجميع المبالغ المدفوعة نهائية ولا تُرد بأي حال من الأحوال." : "Cancel anytime; all subscription payments are strictly non-refundable."],
+                  [isAr ? "7. حذف البيانات والتواصل" : "7. Data Deletion & Contact", isAr ? "يمكنك مسح بياناتك أو حذف حسابك نهائياً في أي وقت من الإعدادات." : "Wipe data or delete your account anytime from Settings."],
+                ].map(([t, d]) => (
+                  <div key={t} className="p-4 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center shrink-0"><ShieldCheck className="w-4 h-4" /></div>
+                    <div className="space-y-0.5"><p className="text-xs font-semibold">{t}</p><p className={`text-[11px] leading-relaxed ${muted}`}>{d}</p></div>
                   </div>
-
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "2. مخرجات الذكاء الاصطناعي (Gemini AI)" : "2. AI Outputs & Accuracy"}</p>
-                    <p className={muted}>{isAr ? "تُقدَّم تحليلات المستشار الذكي ومسح الفواتير (OCR) والإدخال الصوتي «كما هي» لأغراض استرشادية وتنظيمية فقط. قد تحتوي مخرجات الذكاء الاصطناعي على أخطاء تقديرية أو حسابية، ويقع على عاتق المستخدم وحده مسؤولية مراجعة وتأكيد كل معاملة أو قرار قبل الاعتماد عليه." : "AI insights, OCR receipt scanning, and voice logs are provided 'as-is' for convenience only. Users are solely responsible for verifying all extracted amounts and advice."}</p>
-                  </div>
-
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "3. أسعار الذهب والعملات وحاسبة الزكاة" : "3. Market Rates & Zakat Calculator"}</p>
-                    <p className={muted}>{isAr ? "أسعار الصرف وأسعار الذهب المعروضة داخل التطبيق هي أسعار استرشادية يتم جلبها تلقائياً من مزودين خارجيين وقد تختلف عن أسعار السوق المحلي أو الصاغة أو البنوك. كما أن حاسبة الزكاة هي أداة حسابية تقريبية ولا تغني عن استشارة أهل العلم المختصين، ولا تتحمل الإدارة أي مسؤولية عن فروق الأسعار أو الحسابات." : "Displayed gold/FX rates and Zakat calculations are indicative estimates only and management bears no liability for market discrepancies."}</p>
-                  </div>
-
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "4. الاشتراكات، الباقات، والإعلانات" : "4. Subscriptions & Ads"}</p>
-                    <p className={muted}>{isAr ? "تتضمن النسخة المجانية (Free) إعلانات ممولة عبر Google AdMob لدعم استمرارية الخدمة. توفر باقة ميزان بلس (Plus) تجربة خالية من الإعلانات مع ميزات الذكاء الاصطناعي. يحق لإدارة التطبيق تعديل الأسعار أو الميزات أو إيقاف أو حظر أي حساب يسيء استخدام الخدمة أو يحاول التحايل على أنظمة التفعيل." : "Free edition includes Google AdMob ads. Plus removes ads and unlocks AI. Management reserves the right to modify features or suspend abusive accounts."}</p>
-                  </div>
-
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "5. عدم ضمان الاستمرارية وإخلاء مسؤولية الأعطال" : "5. Service Availability & No Warranty"}</p>
-                    <p className={muted}>{isAr ? "يُقدَّم التطبيق «كما هو» و«حسب التوفر» دون أي ضمانات صريحة أو ضمنية. لا تتحمل الإدارة أي مسؤولية قانونية عن انقطاع الخدمة المؤقت، أو فقدان البيانات الناتج عن أعطال الإنترنت أو جهاز المستخدم، ويُنصح المستخدم بأخذ نسخة احتياطية دورية لبياناته عبر ميزة التصدير (CSV / JSON)." : "The app is provided 'AS IS' without warranties of any kind. Users are encouraged to export regular backups."}</p>
-                  </div>
-
-                  <div>
-                    <p className="font-extrabold text-rose-500 mb-1">{isAr ? "6. سياسة إلغاء الاشتراك وعدم استرداد الأموال (Non-Refundable)" : "6. Subscription Cancellation & Non-Refundable Policy"}</p>
-                    <p className={muted}>{isAr ? "يحق للمستخدم إلغاء اشتراكه في باقة ميزان بلس (Plus) في أي وقت من خلال الإعدادات ← الاشتراك والدعوات. ومع ذلك، يقر المستخدم ويوافق صراحةً على أن جميع المبالغ المدفوعة مقابل الاشتراكات (الشهرية أو السنوية أو مدى الحياة) نهائية ولا تُرد بأي حال من الأحوال (No Refunds) سواء تم إلغاء الاشتراك قبل انتهاء المدة أو عند عدم استخدام الخدمة أو عند إيقاف الحساب لمخالفة الشروط." : "Users may cancel their Plus subscription at any time from Settings → Plan & Invite. However, all subscription fees (Monthly, Yearly, or Lifetime) are final and strictly non-refundable under any circumstances, including early cancellation, non-use, or account termination."}</p>
-                  </div>
-
-                  <div>
-                    <p className="font-extrabold text-emerald-600 mb-1">{isAr ? "7. حقوقك وحذف الحساب نهائياً" : "7. Your Rights & Account Deletion"}</p>
-                    <p className={muted}>{isAr ? "لك الحق الكامل في تعديل بياناتك أو تصديرها أو حذف حسابك وجميع بياناتك نهائياً من السيرفر في أي وقت عبر الإعدادات ← مسح الحساب. استمرارك في استخدام التطبيق يُعد موافقة صريحة ونهائية على جميع بنود هذه السياسة." : "You may export or permanently delete your account at any time. Continued use constitutes full acceptance of these terms."}</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-500/10">
-                  {globalSettings?.privacy_policy_url && (
-                    <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-[#14191F] text-white font-bold flex items-center gap-1.5">
-                      <span>{isAr ? "النسخة الإلكترونية للخصوصية" : "Online Privacy Policy"}</span><ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                  {globalSettings?.terms_url && (
-                    <a href={globalSettings.terms_url} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] font-bold flex items-center gap-1.5">
-                      <span>{isAr ? "الشروط والأحكام" : "Terms URL"}</span><ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                </div>
+                ))}
               </div>
+              {globalSettings?.privacy_policy_url && (
+                <a href={globalSettings.privacy_policy_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#10B981]">
+                  <span>{isAr ? "فتح سياسة الخصوصية الكاملة ↗" : "Open full privacy policy ↗"}</span>
+                </a>
+              )}
             </div>
           )}
 
-          {/* ==================== ABOUT: APP LOGO, VERSION & DIRECT SUPPORT ==================== */}
+          {/* ==================== SUB-VIEW: ABOUT (08-about.png) ==================== */}
           {view === "about" && (
-            <div className={`p-6 rounded-[28px] border text-center space-y-5 ${surface}`}>
-              {/* Official Mizan Brand Logo */}
-              <div className="flex justify-center pt-2"><MizanLogo variant="stacked" size="lg" isDark={isDark} isAr={isAr} /></div>
-
-              <div>
-                <h3 className="text-xl font-display font-extrabold">{isAr ? "تطبيق ميزان AI" : "Mizan AI App"}</h3>
-                <p className={`text-xs mt-1 ${muted}`}>
-                  {isAr ? `الإصدار الحالي: v${APP_VERSION}` : `Current Version: v${APP_VERSION}`} •{" "}
-                  <span className="text-emerald-500 font-bold">{isAr ? "أحدث إصدار:" : "Latest:"} v{globalSettings?.min_app_version || APP_VERSION}</span>
-                </p>
+            <div className="space-y-5 text-center pt-4">
+              <div className="flex justify-center"><MizanLogo variant="horizontal" size="lg" isDark={isDark} isAr={isAr} /></div>
+              <div className="space-y-1">
+                <h2 className="text-2xl font-semibold">{isAr ? "توازن واضح." : "Clear Balance."}</h2>
+                <p className={`text-xs ${muted}`}>{isAr ? "فلوسك أوضح. قراراتك أهدى." : "Clearer money. Calmer decisions."}</p>
               </div>
-
-              {/* Direct Contact Support */}
-              <div className={`p-4 rounded-2xl border text-start space-y-3 ${isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"}`}>
-                <h4 className="text-xs font-display font-extrabold">{isAr ? "التواصل مع دعم التطبيق" : "Contact App Support"}</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <a
-                    href={`mailto:${globalSettings?.support_contact || "support@mizan-ai.app"}?subject=Mizan%20AI%20Support`}
-                    className="py-2.5 px-3 rounded-xl bg-[#14191F] text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <Mail className="w-4 h-4 text-[#E5C07B]" />
-                    <span>{isAr ? "راسلنا عبر البريد" : "Email Support"}</span>
-                  </a>
-                  {globalSettings?.support_whatsapp && (
-                    <a
-                      href={`https://wa.me/${globalSettings.support_whatsapp.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold flex items-center justify-center gap-1.5"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      <span>{isAr ? "تواصل عبر واتساب" : "WhatsApp Support"}</span>
-                    </a>
-                  )}
+              <div className={`p-4 rounded-2xl border space-y-3 text-xs ${surface}`}>
+                <div className="flex justify-between"><span className={muted}>{isAr ? "الإصدار الحالي" : "Current Version"}</span><span className="font-semibold money-val">{APP_VERSION}</span></div>
+                <div className="flex justify-between"><span className={muted}>{isAr ? "أحدث إصدار" : "Latest Version"}</span><span className="font-semibold money-val">{globalSettings?.min_app_version || APP_VERSION}</span></div>
+                <div className="pt-2 border-t border-slate-500/10 flex justify-end">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-[10px] font-semibold">{isAr ? "أنت على آخر إصدار" : "Up to date"}</span>
                 </div>
-                <p className={`text-[11px] text-center ${muted}`}>{globalSettings?.support_contact || "support@mizan-ai.app"}</p>
               </div>
-
-              <button
-                onClick={() => {
-                  if (globalSettings?.force_update_url) window.open(globalSettings.force_update_url, "_blank");
-                  else showToast(isAr ? "أنت تستخدم أحدث إصدار من ميزان AI ✓" : "You are on the latest version ✓");
-                }}
-                className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-extrabold active:scale-95 transition"
-              >
-                {isAr ? "التحقق من وجود تحديثات" : "Check for Updates"}
+              <button onClick={() => showToast(isAr ? "أنت على أحدث إصدار ✓" : "You are on the latest version ✓")} className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}>
+                <RefreshCw className="w-4 h-4" /><span>{isAr ? "التحقق من التحديثات" : "Check for Updates"}</span>
               </button>
+              <div className="space-y-2.5 pt-2 text-start">
+                <h3 className="text-xs font-semibold">{isAr ? "معاك لو احتجت مساعدة" : "Here if you need help"}</h3>
+                <a href={`mailto:${globalSettings?.support_contact || "support@mizan-ai.app"}`} className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}>
+                  <Mail className="w-4 h-4" /><span>{isAr ? "التواصل بالبريد الإلكتروني" : "Email Support"}</span>
+                </a>
+                {globalSettings?.support_whatsapp && (
+                  <a href={`https://wa.me/${globalSettings.support_whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className={`w-full py-3.5 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${secondaryBtn}`}>
+                    <MessageCircle className="w-4 h-4 text-[#10B981]" /><span>{isAr ? "الدعم على واتساب" : "WhatsApp Support"}</span>
+                  </a>
+                )}
+              </div>
             </div>
           )}
         </main>
-      </div>
 
-      {/* ==================== NATIVE BOTTOM NAVIGATION BAR WITH RAISED (+) ==================== */}
-      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t safe-bottom backdrop-blur-xl ${isDark ? "bg-[#111114]/95 border-white/[0.07]" : "bg-white/95 border-black/[0.06]"}`}>
-        <div className="max-w-xl mx-auto grid grid-cols-5 items-center px-2 pt-2 pb-1">
-          <button onClick={() => navigateTo("home")} className={`flex flex-col items-center gap-0.5 active:scale-90 transition ${view === "home" ? "text-blue-500" : muted}`}>
-            <Home className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "الرئيسية" : "Home"}</span>
-          </button>
-          <button onClick={() => navigateTo("transactions")} className={`flex flex-col items-center gap-0.5 active:scale-90 transition ${view === "transactions" ? "text-blue-500" : muted}`}>
-            <ArrowLeftRight className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "المعاملات" : "Ledger"}</span>
-          </button>
-          <div className="flex justify-center -mt-7">
-            <button onClick={() => { setAddSheetTab("manual"); setShowAddSheet(true); }} className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#1D4ED8] via-[#2563EB] to-[#38BDF8] text-white shadow-[0_8px_24px_rgba(37,99,235,0.55)] flex items-center justify-center active:scale-90 transition">
-              <Plus className="w-7 h-7" />
+        {/* ==================== BOTTOM NAVIGATION BAR (01-home-dark-ar.png) ==================== */}
+        <nav className={`fixed bottom-0 inset-x-0 z-40 border-t safe-bottom backdrop-blur-xl ${isDark ? "bg-[#0D1117]/95 border-white/[0.08]" : "bg-white/95 border-slate-200/80"}`}>
+          <div className="max-w-lg mx-auto px-4 pt-2 pb-1 grid grid-cols-5 items-center">
+            <button onClick={() => navigateTo("home")} className={`flex flex-col items-center gap-1 active:scale-90 transition ${view === "home" ? "text-[#10B981]" : muted}`}>
+              <IconHome className="w-5 h-5" /><span className="text-[10px] font-medium">{isAr ? "الرئيسية" : "Home"}</span>
+            </button>
+            <button onClick={() => navigateTo("transactions")} className={`flex flex-col items-center gap-1 active:scale-90 transition ${view === "transactions" ? "text-[#10B981]" : muted}`}>
+              <IconLedger className="w-5 h-5" /><span className="text-[10px] font-medium">{isAr ? "المعاملات" : "Activity"}</span>
+            </button>
+            <div className="flex justify-center -mt-7">
+              <button onClick={() => { setAddSheetTab("manual"); setShowAddSheet(true); }} className="w-14 h-14 rounded-full bg-[#2563EB] text-white shadow-[0_8px_24px_rgba(37,99,235,0.5)] flex items-center justify-center active:scale-90 transition">
+                <Plus className="w-7 h-7" />
+              </button>
+            </div>
+            <button onClick={() => navigateTo("copilot")} className={`flex flex-col items-center gap-1 active:scale-90 transition ${view === "copilot" ? "text-[#10B981]" : muted}`}>
+              <IconAdvisor className="w-5 h-5" /><span className="text-[10px] font-medium">{isAr ? "الذكي AI" : "AI advisor"}</span>
+            </button>
+            <button onClick={() => navigateTo("hub")} className={`flex flex-col items-center gap-1 active:scale-90 transition ${view === "hub" || isSubView ? "text-[#10B981]" : muted}`}>
+              <IconHub className="w-5 h-5" /><span className="text-[10px] font-medium">{isAr ? "المزيد" : "More"}</span>
             </button>
           </div>
-          <button onClick={() => navigateTo("copilot")} className={`flex flex-col items-center gap-0.5 active:scale-90 transition ${view === "copilot" ? "text-blue-500" : muted}`}>
-            <Bot className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "الذكي AI" : "AI"}</span>
-          </button>
-          <button onClick={() => navigateTo("hub")} className={`flex flex-col items-center gap-0.5 active:scale-90 transition ${view === "hub" || isSubView ? "text-blue-500" : muted}`}>
-            <LayoutGrid className="w-5 h-5" /><span className="text-[10px] font-bold">{isAr ? "المزيد" : "More"}</span>
-          </button>
-        </div>
-      </nav>
+        </nav>
+      </div>
 
-      {/* ==================== NATIVE BOTTOM SHEET: ADD TRANSACTION / AI / OCR ==================== */}
+      {/* ==================== 06-add-manual.png & 06-add-ai.png: ADD BOTTOM SHEET ==================== */}
       {showAddSheet && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end justify-center" onClick={() => setShowAddSheet(false)}>
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-xl rounded-t-[32px] border-t p-5 pb-8 safe-bottom space-y-4 animate-sheet ${isDark ? "bg-[#131A29] border-white/10" : "bg-white border-slate-200"}`}>
-            <div className="w-12 h-1.5 rounded-full bg-slate-500/30 mx-auto" />
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-500/10">
-              <button onClick={() => setAddSheetTab("manual")} className={`py-2.5 rounded-xl text-xs font-extrabold transition ${addSheetTab === "manual" ? "bg-blue-600 text-white" : muted}`}>{isAr ? "إدخال يدوي" : "Manual"}</button>
-              <button onClick={() => setAddSheetTab("ai")} className={`py-2.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1 ${addSheetTab === "ai" ? "bg-amber-500 text-slate-950" : muted}`}><Sparkles className="w-3.5 h-3.5" /> {isAr ? "صوت وفواتير AI" : "AI Voice/OCR"}</button>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end justify-center" onClick={() => setShowAddSheet(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-t-[28px] border-t p-5 safe-bottom space-y-4 animate-sheet ${surface}`}>
+            <div className="w-10 h-1 rounded-full bg-slate-500/30 mx-auto" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold">{addSheetTab === "manual" ? (isAr ? "إضافة معاملة" : "Add transaction") : (isAr ? "سجّلها بطريقتك" : "Log it your way")}</h3>
+              {addSheetTab === "ai" ? (
+                <span className="px-2 py-0.5 rounded bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">PLUS</span>
+              ) : (
+                <button onClick={() => setShowAddSheet(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+              )}
+            </div>
+
+            <div className={`grid grid-cols-2 p-1 rounded-2xl border ${isDark ? "bg-[#0D1117] border-white/[0.08]" : "bg-[#F7F8FA] border-slate-200"}`}>
+              <button onClick={() => setAddSheetTab("manual")} className={`py-2 rounded-xl text-xs font-semibold ${addSheetTab === "manual" ? (isDark ? "bg-[#14191F] text-white" : "bg-white text-[#0D1117]") : muted}`}>{isAr ? "إدخال يدوي" : "Manual"}</button>
+              <button onClick={() => setAddSheetTab("ai")} className={`py-2 rounded-xl text-xs font-semibold ${addSheetTab === "ai" ? (isDark ? "bg-[#14191F] text-white" : "bg-white text-[#0D1117]") : muted}`}>{isAr ? "صوت وفواتير AI" : "Voice & AI"}</button>
             </div>
 
             {addSheetTab === "manual" ? (
-              <form onSubmit={async (e) => { e.preventDefault(); const amt = Number(txForm.amount); if (!amt || amt <= 0) return; const wId = txForm.walletId || data.wallets[0]?.id || "w_cash"; const newTx = { id: `tx_${Date.now()}`, type: txForm.type, amount: amt, currency: cur, walletId: wId, category: txForm.category, date: new Date().toISOString().split("T")[0], notes: txForm.notes || catInfo(txForm.category).label }; const wallets = data.wallets.map((w: any) => w.id === wId ? { ...w, balance: Number(w.balance) + (newTx.type === "income" ? amt : -amt) } : w); await persistData({ ...data, wallets, transactions: [newTx, ...data.transactions] }); setTxForm({ ...txForm, amount: "", notes: "" }); setShowAddSheet(false); showToast(isAr ? "تمت الإضافة بنجاح" : "Saved!"); maybeShowInterstitialAd(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle, globalSettings?.ads_enabled_global ?? true); }} className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "expense" })} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 ${txForm.type === "expense" ? "bg-rose-600 text-white" : "bg-slate-500/15"}`}><ArrowUpRight className="w-4 h-4" /> {isAr ? "مصروف" : "Expense"}</button>
-                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "income" })} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 ${txForm.type === "income" ? "bg-[#10B981] text-[#0D1117]" : "bg-slate-500/15"}`}><ArrowDownLeft className="w-4 h-4" /> {isAr ? "دخل" : "Income"}</button>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const amt = Number(txForm.amount);
+                  if (!amt) return;
+                  const newTx = { id: `tx_${Date.now()}`, type: txForm.type, amount: amt, currency: cur, walletId: txForm.walletId, category: txForm.category, date: new Date().toISOString().split("T")[0], notes: txForm.notes };
+                  const wallets = data.wallets.map((w: any) => (w.id === txForm.walletId ? { ...w, balance: Number(w.balance) + (txForm.type === "income" ? amt : -amt) } : w));
+                  await persistData({ ...data, wallets, transactions: [newTx, ...data.transactions] });
+                  setTxForm({ ...txForm, amount: "", notes: "" });
+                  setShowAddSheet(false);
+                  showToast(isAr ? "تم حفظ المعاملة ✓" : "Transaction saved ✓");
+                }}
+                className="space-y-3.5"
+              >
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "expense" })} className={`px-4 py-1.5 rounded-xl text-xs font-semibold border ${txForm.type === "expense" ? "bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]" : surface}`}>{isAr ? "مصروف" : "Expense"}</button>
+                  <button type="button" onClick={() => setTxForm({ ...txForm, type: "income" })} className={`px-4 py-1.5 rounded-xl text-xs font-semibold border ${txForm.type === "income" ? "bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]" : surface}`}>{isAr ? "دخل" : "Income"}</button>
                 </div>
-                <input type="number" inputMode="decimal" required value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder={isAr ? "المبلغ (0)" : "Amount"} className={`w-full px-4 py-3.5 rounded-2xl border text-xl font-extrabold text-center ${inputCls}`} />
-                <select value={txForm.category} onChange={(e) => setTxForm({ ...txForm, category: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold ${inputCls}`}>
+                <div className="py-2 text-center">
+                  <input type="number" step="0.01" required autoFocus value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} placeholder="0.00" className="w-full bg-transparent text-center text-4xl font-semibold money-val focus:outline-none" />
+                </div>
+                <select value={txForm.category} onChange={(e) => setTxForm({ ...txForm, category: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`}>
                   {(txForm.type === "income" ? INCOME_CATS : EXPENSE_CATS).map((c) => <option key={c.id} value={c.id}>{isAr ? c.id : c.en}</option>)}
                 </select>
-                <input value={txForm.notes} onChange={(e) => setTxForm({ ...txForm, notes: e.target.value })} placeholder={isAr ? "ملاحظة سريعة (اختياري)" : "Note"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
-                <button type="submit" className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-sm font-extrabold active:scale-95 transition">{isAr ? "حفظ المعاملة" : "Save"}</button>
+                <select value={txForm.walletId} onChange={(e) => setTxForm({ ...txForm, walletId: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`}>
+                  {data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name} · {fmt(w.balance, w.currency)}</option>)}
+                </select>
+                <input value={txForm.notes} onChange={(e) => setTxForm({ ...txForm, notes: e.target.value })} placeholder={isAr ? "ملاحظة · اختياري" : "Note · optional"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                <button className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{txForm.type === "income" ? (isAr ? "تسجيل الدخل" : "Save Income") : (isAr ? "تسجيل المصروف" : "Save Expense")}</button>
               </form>
             ) : (
-              <div className="space-y-3">
-                {!isPlus ? (
-                  <button onClick={() => { setShowAddSheet(false); navigateTo("plus"); }} className="w-full py-6 rounded-2xl border border-dashed border-amber-500/50 text-amber-500 text-xs font-extrabold">
-                    {isAr ? "اشترك في Plus لفتح التسجيل الصوتي وتصوير الفواتير" : "Upgrade to Plus for Voice & OCR"}
+              <div className="space-y-3.5">
+                <textarea rows={3} value={aiBarText} onChange={(e) => setAiBarText(e.target.value)} placeholder={isAr ? "مثال: دفعت 250 جنيه غدا من الكاش" : "e.g. Spent 250 EGP on lunch from cash"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button type="button" onClick={startVoice} className={`py-3 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 ${recording ? "bg-rose-500 text-white" : secondaryBtn}`}>
+                    <Mic className="w-4 h-4" /><span>{recording ? (isAr ? "جاري التسجيل..." : "Listening...") : (isAr ? "تحدث بصوتك" : "Speak")}</span>
                   </button>
-                ) : (
-                  <>
-                    <textarea rows={2} value={aiBarText} onChange={(e) => setAiBarText(e.target.value)} placeholder={isAr ? 'مثال: "دفعت 150 بنزين و 200 سوبر ماركت"' : 'e.g. "150 gas and 200 groceries"'} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
-                    <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={startVoice} className={`py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 ${recording ? "bg-rose-600 text-white" : "bg-slate-500/15"}`}><Mic className="w-4 h-4" /> {recording ? (isAr ? "جاري التسجيل..." : "Listening...") : (isAr ? "تحدث بصوتك" : "Speak")}</button>
-                      <label className="py-3 rounded-2xl bg-slate-500/15 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"><Camera className="w-4 h-4" /> <span>{isAr ? "تصوير فاتورة" : "Scan Receipt"}</span><input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleReceiptFile} /></label>
-                    </div>
-                    <button disabled={aiBarBusy} onClick={() => handleSmartAiEntry()} className="w-full py-3.5 rounded-2xl bg-amber-500 text-slate-950 text-sm font-extrabold">{aiBarBusy ? (isAr ? "جاري التحليل..." : "Analyzing...") : (isAr ? "تسجيل ذكي" : "Smart Log")}</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Admin Floating Popup with Design Image */}
-      {activePopupNotif && !showOnboarding && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className={`w-full max-w-sm rounded-[28px] border overflow-hidden shadow-2xl ${surface}`}>
-            {activePopupNotif.image_url && (
-              <div className="relative">
-                <img src={activePopupNotif.image_url} alt={activePopupNotif.title} className="w-full max-h-60 object-cover" />
-                <button onClick={() => dismissNotif(activePopupNotif.id)} className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center"><X className="w-4 h-4" /></button>
-              </div>
-            )}
-            <div className="p-5 space-y-3">
-              <h3 className="text-base font-extrabold">{activePopupNotif.title}</h3>
-              {activePopupNotif.message && <p className={`text-xs leading-relaxed ${muted}`}>{activePopupNotif.message}</p>}
-              {activePopupNotif.promo_code && (
-                <div className="p-3 rounded-xl bg-amber-500/15 flex justify-between items-center text-xs">
-                  <strong className="font-mono text-amber-500">{activePopupNotif.promo_code}</strong>
-                  <button onClick={() => { navigator.clipboard?.writeText(activePopupNotif.promo_code); showToast(isAr ? "تم النسخ" : "Copied!"); }} className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold">{isAr ? "نسخ" : "Copy"}</button>
+                  <label className={`py-3 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer ${secondaryBtn}`}>
+                    <Camera className="w-4 h-4" /><span>{isAr ? "تصوير فاتورة" : "Scan Receipt"}</span>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleReceiptFile} />
+                  </label>
                 </div>
-              )}
-              <button onClick={() => { dismissNotif(activePopupNotif.id); if (activePopupNotif.cta_url) window.open(activePopupNotif.cta_url, "_blank"); else if (activePopupNotif.action_tab) navigateTo(activePopupNotif.action_tab as ViewId); }} className="w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">
-                {activePopupNotif.cta_label || (isAr ? "حسناً" : "Got it")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Onboarding Bottom Sheet */}
-      {showOnboarding && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className={`w-full max-w-md rounded-t-[32px] sm:rounded-[28px] border p-6 safe-bottom space-y-4 animate-sheet ${surface}`}>
-            <div className="w-12 h-1.5 rounded-full bg-slate-500/30 mx-auto sm:hidden" />
-            <div className="text-center space-y-1.5">
-              <h2 className="text-lg font-extrabold">{isAr ? `أهلاً بك يا ${firstName} 👋` : `Welcome, ${firstName}!`}</h2>
-              <p className={`text-xs ${muted}`}>{isAr ? "سجّل رصيدك الحالي ودخلك الشهري لنبدأ." : "Set your starting balance & income."}</p>
-            </div>
-            <input type="number" inputMode="decimal" value={onboardForm.currentBalance} onChange={(e) => setOnboardForm({ ...onboardForm, currentBalance: e.target.value })} placeholder={isAr ? "الرصيد الحالي المتاح الآن" : "Current Balance"} className={`w-full px-4 py-3 rounded-2xl border text-sm ${inputCls}`} />
-            <input type="number" inputMode="decimal" value={onboardForm.monthlyIncome} onChange={(e) => setOnboardForm({ ...onboardForm, monthlyIncome: e.target.value })} placeholder={isAr ? "الدخل الشهري" : "Monthly Income"} className={`w-full px-4 py-3 rounded-2xl border text-sm ${inputCls}`} />
-            <div className="flex gap-2">
-              <button onClick={() => completeOnboarding(false)} className="flex-1 py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-extrabold">{isAr ? "ابدأ الآن" : "Start"}</button>
-              <button onClick={() => completeOnboarding(true)} className="px-5 py-3.5 rounded-2xl bg-slate-500/15 text-xs font-bold">{isAr ? "تخطي" : "Skip"}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Monthly Wrapped Modal */}
-      {showWrapped && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowWrapped(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-[28px] bg-gradient-to-br from-[#0F172A] via-indigo-950 to-emerald-950 text-white p-6 space-y-5 border border-white/10">
-            <div className="flex justify-between items-center"><h3 className="text-base font-extrabold flex items-center gap-2"><Sparkles className="w-5 h-5 text-amber-300" /> {isAr ? "ملخص الشهر" : "Monthly Wrapped"}</h3><button onClick={() => setShowWrapped(false)}><X className="w-5 h-5" /></button></div>
-            <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="bg-white/10 rounded-2xl p-4"><p className="text-[11px] text-slate-300">{isAr ? "الصحة المالية" : "Health"}</p><p className="text-3xl font-extrabold text-emerald-400 mt-1">{metrics.healthScore}</p></div>
-              <div className="bg-white/10 rounded-2xl p-4"><p className="text-[11px] text-slate-300">{isAr ? "التوفير" : "Savings"}</p><p className="text-3xl font-extrabold text-amber-300 mt-1">{metrics.savingsRate}%</p></div>
-            </div>
-            <button onClick={() => setShowWrapped(false)} className="w-full py-3 rounded-2xl bg-white text-slate-950 text-xs font-extrabold">{isAr ? "إغلاق" : "Close"}</button>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MANDATORY LEGAL CONSENT GATE (NEW & EXISTING USERS) ==================== */}
-      {showConsentGate && !showIntro && (
-        <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className={`w-full max-w-md rounded-t-[32px] sm:rounded-[28px] border p-6 safe-bottom space-y-4 animate-sheet ${surface}`}>
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6" />
+                <p className={`text-[11px] text-center p-2.5 rounded-xl border ${surface} ${muted}`}>{isAr ? "هنعرض تفاصيل المعاملة للمراجعة قبل ما تتسجّل." : "We will show extracted details for review before saving."}</p>
+                <button disabled={aiBarBusy} onClick={() => handleSmartAiEntry()} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">
+                  {aiBarBusy ? (isAr ? "جاري التحليل..." : "Analyzing...") : (isAr ? "تحليل المعاملة" : "Analyze Transaction")}
+                </button>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 06-ai-review.png: RECEIPT / AI REVIEW MODAL ==================== */}
+      {pendingAiReview && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className={`w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border p-5 safe-bottom space-y-4 animate-sheet ${surface}`}>
+            <div className="p-3.5 rounded-2xl bg-[#10B981]/10 border border-[#10B981]/25 flex items-center gap-2.5">
+              <Check className="w-4 h-4 text-[#10B981]" />
               <div>
-                <h2 className="text-base font-display font-extrabold">
-                  {isAr ? "الموافقة على سياسة الخصوصية والاستخدام" : "Privacy Policy & Terms Consent"}
-                </h2>
-                <p className={`text-[11px] ${muted}`}>
-                  {isAr ? "مطلوب للمتابعة واستخدام تطبيق ميزان AI" : "Required to continue using Mizan AI"}
-                </p>
+                <p className="text-xs font-semibold text-[#10B981]">{isAr ? "تمت قراءة الفاتورة" : "Receipt parsed"}</p>
+                <p className={`text-[11px] ${muted}`}>{isAr ? "راجع البيانات قبل التأكيد." : "Review details before confirming."}</p>
               </div>
             </div>
+            <div className="text-center py-1">
+              <input type="number" value={pendingAiReview.amount} onChange={(e) => setPendingAiReview({ ...pendingAiReview, amount: e.target.value })} className="w-full bg-transparent text-center text-3xl font-semibold money-val focus:outline-none" />
+            </div>
+            <select value={pendingAiReview.category} onChange={(e) => setPendingAiReview({ ...pendingAiReview, category: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`}>
+              {[...EXPENSE_CATS, ...INCOME_CATS].map((c) => <option key={c.id} value={c.id}>{isAr ? c.id : c.en}</option>)}
+            </select>
+            <input value={pendingAiReview.notes} onChange={(e) => setPendingAiReview({ ...pendingAiReview, notes: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+            <button onClick={confirmAiReview} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "تأكيد وحفظ" : "Confirm & Save"}</button>
+            <button onClick={() => setPendingAiReview(null)} className={`w-full py-3 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "إلغاء" : "Cancel"}</button>
+          </div>
+        </div>
+      )}
 
-            <div className={`p-3.5 rounded-2xl text-[11px] leading-relaxed space-y-2 max-h-48 overflow-y-auto border ${isDark ? "bg-[#0D1117] border-white/10 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-600"}`}>
-              <p>• <strong>{isAr ? "إخلاء المسؤولية:" : "Zero Liability:"}</strong> {isAr ? "ميزان AI أداة تنظيمية شخصية فقط ولا يُعد مستشاراً مالياً أو قانونياً معتمداً، ولا تتحمل إدارة التطبيق أي مسؤولية قانونية أو مالية عن قراراتك." : "Mizan AI is a personal tracking tool only. Management bears zero legal or financial liability for your decisions."}</p>
-              <p>• <strong>{isAr ? "الخصوصية:" : "Privacy:"}</strong> {isAr ? "بياناتك مشفرة ومعزولة تماماً، ولا يقرأ التطبيق رسائل البنك أو بياناتك البنكية السرية." : "Your data is encrypted and isolated; we never read bank SMS or credentials."}</p>
-              <p>• <strong>{isAr ? "سياسة الإلغاء وعدم الاسترداد:" : "Non-Refundable Policy:"}</strong> {isAr ? "يمكنك إلغاء اشتراك Plus في أي وقت، وجميع المبالغ المدفوعة نهائية ولا تُرد بأي حال من الأحوال." : "You may cancel Plus anytime; all paid subscription fees are strictly non-refundable."}</p>
+      {/* ==================== 06-promo.png: ADMIN POPUP MODAL ==================== */}
+      {activePopupNotif && !showOnboarding && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-5" onClick={() => dismissNotif(activePopupNotif.id)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[28px] border p-5 space-y-4 shadow-2xl ${surface}`}>
+            <div className="flex items-center justify-between">
+              <span className="px-2.5 py-0.5 rounded bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-semibold">MIZAN PLUS</span>
+              <button onClick={() => dismissNotif(activePopupNotif.id)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+            </div>
+            {activePopupNotif.image_url ? (
+              <img src={activePopupNotif.image_url} alt={activePopupNotif.title} className="w-full max-h-52 object-cover rounded-2xl" />
+            ) : (
+              <div className="p-6 rounded-2xl bg-[#0D1117] text-center space-y-3">
+                <div className="flex justify-center"><MizanLogo variant="horizontal" size="sm" isDark={true} isAr={isAr} /></div>
+                <h3 className="text-xl font-semibold text-white">{activePopupNotif.title}</h3>
+              </div>
+            )}
+            {activePopupNotif.message && <p className={`text-xs text-center ${muted}`}>{activePopupNotif.message}</p>}
+            {activePopupNotif.promo_code && (
+              <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${inputCls}`}>
+                <span className="font-mono font-semibold">{activePopupNotif.promo_code}</span>
+                <button onClick={() => { navigator.clipboard?.writeText(activePopupNotif.promo_code); showToast(isAr ? "تم النسخ" : "Copied"); }} className="text-[#10B981]"><Copy className="w-4 h-4" /></button>
+              </div>
+            )}
+            <button onClick={() => { dismissNotif(activePopupNotif.id); if (activePopupNotif.cta_url) window.open(activePopupNotif.cta_url, "_blank"); else navigateTo("plus"); }} className="w-full py-3.5 rounded-2xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold">
+              {activePopupNotif.cta_label || (isAr ? "اكتشف Plus" : "Explore Plus")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 05-onboarding.png: ONBOARDING BOTTOM SHEET ==================== */}
+      {showOnboarding && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center">
+          <div className={`w-full max-w-lg rounded-t-[28px] border-t p-6 safe-bottom space-y-4 animate-sheet ${surface}`}>
+            <div className="w-10 h-1 rounded-full bg-slate-500/30 mx-auto" />
+            <div>
+              <h2 className="text-2xl font-semibold">{isAr ? "نرتّب البداية." : "Let's set up."}</h2>
+              <p className={`text-xs mt-1 ${muted}`}>{isAr ? "معلومات بسيطة تساعدنا نفهم صورتك المالية." : "Quick details to build your financial picture."}</p>
+            </div>
+            <input type="number" value={onboardForm.currentBalance} onChange={(e) => setOnboardForm({ ...onboardForm, currentBalance: e.target.value })} placeholder={isAr ? "الرصيد الحالي (EGP 0.00)" : "Current Balance"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+            <input type="number" value={onboardForm.monthlyIncome} onChange={(e) => setOnboardForm({ ...onboardForm, monthlyIncome: e.target.value })} placeholder={isAr ? "الدخل الشهري" : "Monthly Income"} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} />
+            <select value={onboardForm.currency} onChange={(e) => setOnboardForm({ ...onboardForm, currency: e.target.value })} className={`w-full px-4 py-3 rounded-2xl border text-xs font-semibold ${inputCls}`}>
+              <option value="EGP">EGP · جنيه مصري</option><option value="SAR">SAR · ريال سعودي</option><option value="AED">AED · درهم إماراتي</option><option value="USD">USD · دولار أمريكي</option>
+            </select>
+            <button onClick={() => completeOnboarding(false)} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">{isAr ? "ابدأ الآن" : "Start Now"}</button>
+            <button onClick={() => completeOnboarding(true)} className={`w-full py-3 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "تخطي حالياً" : "Skip for now"}</button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 06-wrapped.png: MONTHLY SUMMARY MODAL ==================== */}
+      {showWrapped && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" onClick={() => setShowWrapped(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[28px] border p-6 space-y-4 ${surface}`}>
+            <div className="flex items-center justify-between">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-[10px] font-semibold">{new Date().toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "long", year: "numeric" })}</span>
+              <button onClick={() => setShowWrapped(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+            </div>
+            <div>
+              <h2 className="text-2xl font-semibold">{isAr ? "شهرك في صورة." : "Your month in view."}</h2>
+              <p className={`text-xs mt-1 ${muted}`}>{isAr ? "إجمالي مصروفاتك" : "Total expenses"}</p>
+              <div className="text-3xl font-semibold money-val mt-1">{fmt(metrics.totalExpenses)}</div>
+            </div>
+            <div className={`p-3.5 rounded-xl border text-xs ${inputCls}`}>
+              {isAr ? `نسبة الادخار: ${metrics.savingsRate}% · التوازن المالي: ${metrics.healthScore}/100` : `Savings rate: ${metrics.savingsRate}% · Score: ${metrics.healthScore}/100`}
+            </div>
+            <button onClick={() => { setShowWrapped(false); exportProPDF(); }} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "عرض التقرير الكامل" : "Export Full Report"}</button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 05-consent.png: MANDATORY LEGAL CONSENT GATE ==================== */}
+      {showConsentGate && !showIntro && (
+        <div className="fixed inset-0 z-[90] bg-[#0D1117] text-white flex flex-col justify-between p-6 safe-top safe-bottom overflow-y-auto">
+          <div className="max-w-md w-full mx-auto space-y-5 my-auto">
+            <div className="flex justify-center"><MizanLogo variant="horizontal" size="md" isDark={true} isAr={isAr} /></div>
+            <div className="space-y-1.5">
+              <h2 className="text-2xl font-semibold leading-snug">{isAr ? "قبل ما نبدأ،\nخلّينا على وضوح." : "Before we start,\nlet's be clear."}</h2>
+              <p className="text-xs text-slate-400">{isAr ? "راجع الملخص والسياسات الكاملة عشان تكمّل استخدام ميزان." : "Review our summary to continue using Mizan."}</p>
             </div>
 
-            <label className="flex items-start gap-2.5 cursor-pointer text-xs font-semibold">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={(e) => setConsentChecked(e.target.checked)}
-                className="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0"
-              />
-              <span>
-                {isAr
-                  ? "أقرّ بأني قرأت وأوافق على سياسة الخصوصية، الشروط والأحكام، إخلاء المسؤولية القانونية، وسياسة عدم استرداد مبالغ الاشتراك."
-                  : "I have read and agree to the Privacy Policy, Terms of Use, Legal Disclaimer, and Non-Refundable Subscription Policy."}
-              </span>
+            <div className="space-y-3">
+              {[
+                { icon: ShieldCheck, title: isAr ? "خصوصيتك" : "Your Privacy", desc: isAr ? "اعرف البيانات المطلوبة وطريقة استخدامها والتحكم فيها." : "Your data is encrypted and under your control." },
+                { icon: Info, title: isAr ? "دور المساعد" : "Advisor Role", desc: isAr ? "الأرقام والتحليلات للمساعدة في التنظيم، وليست ضماناً لنتيجة مالية." : "Analytics assist organization, with zero financial liability." },
+                { icon: CreditCard, title: isAr ? "الاشتراك والإلغاء" : "Subscription & Refund", desc: isAr ? "راجع تفاصيل الإلغاء وعدم الاسترداد قبل الموافقة." : "You can cancel anytime; paid fees are non-refundable." },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div key={item.title} className="p-4 rounded-2xl bg-[#14191F] border border-white/[0.08] space-y-1">
+                    <p className="text-xs font-semibold flex items-center gap-2"><Icon className="w-4 h-4 text-[#10B981]" /> {item.title}</p>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">{item.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <label className="flex items-center gap-2.5 text-xs cursor-pointer pt-1">
+              <input type="checkbox" checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} className="w-4 h-4 accent-[#10B981]" />
+              <span>{isAr ? "قرأت السياسات وأوافق عليها." : "I have read and agree to the policies."}</span>
             </label>
 
             <button
@@ -2784,109 +2799,83 @@ export default function DashboardPage() {
                     const json = await res.json();
                     setProfile((p: any) => ({ ...p, accepted_terms_at: json.accepted_terms_at }));
                     setShowConsentGate(false);
-                    showToast(isAr ? "تم تسجيل موافقتك بنجاح ✓" : "Terms accepted ✓");
+                    showToast(isAr ? "تم تسجيل موافقتك ✓" : "Accepted ✓");
                   }
-                } finally {
-                  setSavingConsent(false);
-                }
+                } finally { setSavingConsent(false); }
               }}
-              className="w-full py-3.5 rounded-2xl bg-[#10B981] hover:opacity-95 disabled:opacity-40 text-[#0D1117] text-xs font-display font-extrabold active:scale-95 transition"
+              className="w-full py-3.5 rounded-2xl bg-[#10B981] disabled:bg-white/10 disabled:text-slate-500 text-[#0D1117] text-sm font-semibold transition"
             >
-              {savingConsent ? "..." : isAr ? "موافقة والمتابعة للتطبيق" : "Agree & Continue"}
+              {savingConsent ? "..." : isAr ? "الموافقة والمتابعة" : "Agree & Continue"}
             </button>
           </div>
         </div>
       )}
 
-      {/* ==================== CANCEL SUBSCRIPTION CONFIRMATION MODAL ==================== */}
+      {/* ==================== 08-cancel-plus.png: CANCEL PLUS MODAL ==================== */}
       {showCancelSubModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowCancelSubModal(false)}>
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[28px] border p-6 space-y-4 shadow-2xl ${surface}`}>
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 mx-auto flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-            <div className="text-center space-y-1.5">
-              <h3 className="text-base font-display font-extrabold">
-                {isAr ? "تأكيد إلغاء اشتراك Plus؟" : "Cancel Plus Subscription?"}
-              </h3>
-              <p className={`text-xs leading-relaxed ${muted}`}>
-                {isAr
-                  ? "سيتم تحويل حسابك فوراً إلى الباقة المجانية (Free) وإيقاف ميزات الذكاء الاصطناعي. يرجى العلم بأن المبالغ المدفوعة لا تُرد بأي حال من الأحوال وفقاً لسياسة الاستخدام."
-                  : "Your account will immediately revert to Free and AI features will be locked. All paid fees are strictly non-refundable."}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                disabled={cancellingSub}
-                onClick={async () => {
-                  setCancellingSub(true);
-                  try {
-                    const res = await fetch("/api/subscription/cancel", { method: "POST" });
-                    if (res.ok) {
-                      setShowCancelSubModal(false);
-                      await loadAppState(true);
-                      showToast(isAr ? "تم إلغاء الاشتراك بنجاح" : "Subscription cancelled");
-                    }
-                  } finally {
-                    setCancellingSub(false);
-                  }
-                }}
-                className="flex-1 py-3 rounded-2xl bg-rose-600 text-white text-xs font-extrabold"
-              >
-                {cancellingSub ? "..." : isAr ? "نعم، إلغاء الاشتراك" : "Yes, Cancel"}
-              </button>
-              <button onClick={() => setShowCancelSubModal(false)} className="flex-1 py-3 rounded-2xl bg-slate-500/15 text-xs font-bold">
-                {isAr ? "تراجع" : "Keep Plus"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Reset Financial Data Confirmation Modal */}
-      {showResetDataModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowResetDataModal(false)}>
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[28px] border p-6 space-y-4 shadow-2xl ${surface}`}>
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 mx-auto flex items-center justify-center"><Trash2 className="w-6 h-6" /></div>
-            <div className="text-center space-y-1.5">
-              <h3 className="text-base font-display font-extrabold">{isAr ? "تأكيد مسح جميع البيانات؟" : "Wipe All Financial Data?"}</h3>
-              <p className={`text-xs leading-relaxed ${muted}`}>
-                {isAr
-                  ? "سيتم مسح جميع المعاملات والديون والأقساط والأصول وإعادة رصيد المحفظة لصفر. سيبقى حسابك واشتراكك كما هما."
-                  : "All transactions, debts, bills, and assets will be erased. Your account and plan remain intact."}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={async () => {
-                  const fresh = createZeroAppData(lang);
-                  fresh.settings.onboardingCompleted = true;
-                  fresh.settings.theme = theme;
-                  await persistData(fresh);
-                  setShowResetDataModal(false);
-                  showToast(isAr ? "تم مسح وتصفير جميع البيانات بنجاح" : "All data wiped cleanly");
-                }}
-                className="flex-1 py-3 rounded-2xl bg-rose-600 text-white text-xs font-extrabold"
-              >
-                {isAr ? "نعم، امسح البيانات" : "Yes, Wipe All"}
-              </button>
-              <button onClick={() => setShowResetDataModal(false)} className="flex-1 py-3 rounded-2xl bg-slate-500/15 text-xs font-bold">
-                {isAr ? "إلغاء" : "Cancel"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Native Toast with Undo */}
-      {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-2xl flex items-center gap-3 border border-white/10">
-          <span>{toast}</span>
-          {undoSnapshot && (
-            <button onClick={async () => { const r = undoSnapshot; setUndoSnapshot(null); setToast(""); await persistData(r); }} className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 font-extrabold flex items-center gap-1">
-              <Undo2 className="w-3 h-3" /><span>{isAr ? "تراجع" : "Undo"}</span>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-5" onClick={() => setShowCancelSubModal(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[26px] border p-6 space-y-4 ${surface}`}>
+            <h3 className="text-lg font-semibold">{isAr ? "إلغاء اشتراك Plus" : "Cancel Plus Subscription"}</h3>
+            <p className={`text-xs leading-relaxed ${muted}`}>
+              {isAr ? "سيتم تحويل حسابك إلى الباقة المجانية. راجع سياسة الإلغاء وعدم الاسترداد قبل التأكيد." : "Your account will revert to Free. Paid fees are non-refundable."}
+            </p>
+            <button
+              disabled={cancellingSub}
+              onClick={async () => {
+                setCancellingSub(true);
+                const res = await fetch("/api/subscription/cancel", { method: "POST" });
+                if (res.ok) { setShowCancelSubModal(false); await loadAppState(true); showToast(isAr ? "تم إلغاء الاشتراك" : "Cancelled"); }
+                setCancellingSub(false);
+              }}
+              className="w-full py-3.5 rounded-2xl bg-[#D94E4E] text-white text-xs font-semibold"
+            >
+              {cancellingSub ? "..." : isAr ? "تأكيد إلغاء التجديد" : "Confirm Cancellation"}
             </button>
-          )}
+            <button onClick={() => setShowCancelSubModal(false)} className={`w-full py-3 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "رجوع" : "Back"}</button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 08-reset-data.png: WIPE DATA MODAL ==================== */}
+      {showResetDataModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-5" onClick={() => setShowResetDataModal(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-sm rounded-[26px] border p-6 space-y-4 ${surface}`}>
+            <h3 className="text-lg font-semibold">{isAr ? "مسح كل البيانات؟" : "Wipe all data?"}</h3>
+            <p className={`text-xs leading-relaxed ${muted}`}>
+              {isAr ? "سيتم حذف معاملاتك ومحافظك وأهدافك. صدّر نسخة من بياناتك قبل المتابعة." : "Your transactions, wallets, and goals will be deleted."}
+            </p>
+            <button
+              onClick={async () => {
+                const fresh = createZeroAppData(lang);
+                fresh.settings.onboardingCompleted = true;
+                fresh.settings.theme = theme;
+                await persistData(fresh);
+                setShowResetDataModal(false);
+                showToast(isAr ? "تم مسح جميع البيانات" : "Data wiped");
+              }}
+              className="w-full py-3.5 rounded-2xl bg-[#D94E4E] text-white text-xs font-semibold"
+            >
+              {isAr ? "تأكيد مسح البيانات" : "Confirm Wipe"}
+            </button>
+            <button onClick={() => setShowResetDataModal(false)} className={`w-full py-3 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "رجوع" : "Back"}</button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 06-undo.png: FLOATING TOAST WITH UNDO ==================== */}
+      {toast && (
+        <div className="fixed bottom-24 inset-x-4 z-50 flex justify-center pointer-events-none">
+          <div className="max-w-md w-full px-4 py-3.5 rounded-2xl bg-white text-[#0D1117] text-xs font-semibold shadow-2xl flex items-center justify-between gap-3 pointer-events-auto">
+            <span>{toast}</span>
+            {undoSnapshot && (
+              <button
+                onClick={() => { persistData(undoSnapshot); setUndoSnapshot(null); setToast(""); }}
+                className="text-[#10B981] font-semibold"
+              >
+                {isAr ? "تراجع" : "Undo"}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
