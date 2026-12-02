@@ -85,3 +85,75 @@ export function IconBars({ className = "w-5 h-5" }: IconProps) {
     </svg>
   );
 }
+
+export function IconDollar({ className = "w-5 h-5" }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2V22" />
+      <path d="M17 5.5C17 4.1 14.8 3 12 3C9.2 3 7 4.1 7 5.5C7 7.5 9.5 8.5 12 9.5C14.5 10.5 17 11.5 17 14C17 16 14.8 17.5 12 17.5C9.2 17.5 7 16 7 14.5" />
+    </svg>
+  );
+}
+
+export function IconEuro({ className = "w-5 h-5" }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 6.5C16.7 5 14.9 4 12.8 4C8.9 4 6 7.5 6 12C6 16.5 8.9 20 12.8 20C14.9 20 16.7 19 18 17.5" />
+      <path d="M4 10H14" />
+      <path d="M4 14H13" />
+    </svg>
+  );
+}
+
+export function BankLogoBadge({ name, type }: { name: string; type?: string }) {
+  const n = (name || "").toLowerCase();
+  let bg = "bg-[#10B981]/15 text-[#10B981]";
+  let code = "💰";
+
+  if (n.includes("الأهلي") || n.includes("الاهلي") || n.includes("nbe")) {
+    bg = "bg-[#006B3F] text-[#F5C542]";
+    code = "NBE";
+  } else if (n.includes("مصر") || n.includes("misr") || n.includes("bm")) {
+    bg = "bg-[#8B1D3D] text-[#F5C542]";
+    code = "BM";
+  } else if (n.includes("cib") || n.includes("التجاري")) {
+    bg = "bg-[#004B87] text-white";
+    code = "CIB";
+  } else if (n.includes("qnb") || n.includes("قطر")) {
+    bg = "bg-[#5C1A52] text-white";
+    code = "QNB";
+  } else if (n.includes("القاهرة") || n.includes("bdc")) {
+    bg = "bg-[#D97706] text-white";
+    code = "BDC";
+  } else if (n.includes("الإسكندرية") || n.includes("alex")) {
+    bg = "bg-[#EA580C] text-white";
+    code = "ALEX";
+  } else if (n.includes("فودافون") || n.includes("vodafone")) {
+    bg = "bg-[#E60000] text-white";
+    code = "VF";
+  } else if (n.includes("إنستاباي") || n.includes("انستاباي") || n.includes("instapay")) {
+    bg = "bg-[#4F46E5] text-[#2DD4BF]";
+    code = "IP";
+  } else if (n.includes("تيلدا") || n.includes("telda")) {
+    bg = "bg-black text-white border border-white/20";
+    code = "T";
+  } else if (n.includes("أورنج") || n.includes("orange")) {
+    bg = "bg-[#FF6600] text-white";
+    code = "OR";
+  } else if (n.includes("اتصالات") || n.includes("etisalat") || n.includes("e&")) {
+    bg = "bg-[#16A34A] text-white";
+    code = "e&";
+  } else if (type === "cash" || n.includes("كاش") || n.includes("نقدي") || n.includes("cash")) {
+    bg = "bg-[#10B981]/15 text-[#10B981]";
+    code = "EGP";
+  } else {
+    bg = "bg-[#2563EB]/15 text-[#2563EB]";
+    code = (name || "BK").trim().slice(0, 2).toUpperCase();
+  }
+
+  return (
+    <div className={`w-10 h-10 rounded-xl font-bold text-[10px] tracking-tight flex items-center justify-center shrink-0 ${bg}`}>
+      {code}
+    </div>
+  );
+}

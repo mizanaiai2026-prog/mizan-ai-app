@@ -77,6 +77,12 @@ export default function AdminPage() {
     maintenance_message: "تحديث خدمات التطبيق",
     announcement_text: "",
     ads_enabled_global: true,
+    ads_banner_enabled: true,
+    ads_banner_placement: "all",
+    ads_interstitial_enabled: true,
+    ads_interstitial_interval_min: 5,
+    admob_banner_id: "",
+    admob_interstitial_id: "",
     ai_enabled_global: true,
     referrals_enabled: true,
     referral_reward_days: 7,
@@ -1182,6 +1188,83 @@ export default function AdminPage() {
                       <div className="flex items-center justify-between">
                         <div><p className="text-xs font-semibold">وضع الصيانة</p><p className="text-[10px] text-slate-400">يظهر لجميع المستخدمين.</p></div>
                         <ToggleSwitch checked={Boolean(settings.maintenance_mode)} onChange={() => setSettings({ ...settings, maintenance_mode: !settings.maintenance_mode })} />
+                      </div>
+                    </div>
+                  </div>
+
+
+                  {/* Google AdMob Control Panel */}
+                  <div className="bg-white p-6 rounded-2xl border border-slate-200/80 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-semibold">التحكم في إعلانات جوجل (Google AdMob)</h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">تظهر لمستخدمي الباقة المجانية فقط. تحكم في النوع والمكان والمؤقت.</p>
+                      </div>
+                      <ToggleSwitch
+                        checked={settings.ads_enabled_global !== false}
+                        onChange={() => setSettings({ ...settings, ads_enabled_global: !(settings.ads_enabled_global !== false) })}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                      <div className="p-4 rounded-xl bg-[#F7F8FA] space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-semibold">إعلان بانر صغير أسفل التطبيق</p>
+                            <p className="text-[10px] text-slate-400">شريط إعلاني غير مزعج أسفل الشاشة.</p>
+                          </div>
+                          <ToggleSwitch
+                            checked={settings.ads_banner_enabled !== false}
+                            onChange={() => setSettings({ ...settings, ads_banner_enabled: !(settings.ads_banner_enabled !== false) })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-500 mb-1">أماكن ظهور البانر</label>
+                          <select
+                            value={settings.ads_banner_placement || "all"}
+                            onChange={(e) => setSettings({ ...settings, ads_banner_placement: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium"
+                          >
+                            <option value="all">كل الشاشات الرئيسية</option>
+                            <option value="home">الرئيسية فقط</option>
+                            <option value="transactions">المعاملات فقط</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-[#F7F8FA] space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-semibold">إعلان كامل الشاشة (Interstitial)</p>
+                            <p className="text-[10px] text-slate-400">يظهر بملء الشاشة حسب المؤقت المحدد.</p>
+                          </div>
+                          <ToggleSwitch
+                            checked={settings.ads_interstitial_enabled !== false}
+                            onChange={() => setSettings({ ...settings, ads_interstitial_enabled: !(settings.ads_interstitial_enabled !== false) })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-500 mb-1">يظهر كل كام دقيقة؟</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            value={settings.ads_interstitial_interval_min ?? 5}
+                            onChange={(e) => setSettings({ ...settings, ads_interstitial_interval_min: Math.max(1, Number(e.target.value) || 5) })}
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">AdMob Banner Unit ID</label>
+                        <input value={settings.admob_banner_id || ""} onChange={(e) => setSettings({ ...settings, admob_banner_id: e.target.value })} placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-mono" />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">AdMob Interstitial Unit ID</label>
+                        <input value={settings.admob_interstitial_id || ""} onChange={(e) => setSettings({ ...settings, admob_interstitial_id: e.target.value })} placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-mono" />
                       </div>
                     </div>
                   </div>

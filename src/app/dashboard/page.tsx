@@ -105,7 +105,7 @@ import { requestAndScheduleReminders, syncHomeWidgetData, fireDeviceNotification
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { MotionIntro } from "@/components/MotionIntro";
 import { MizanLogo } from "@/components/MizanLogo";
-import { IconGoldBar, IconArrowNE, IconHome, IconLedger, IconAdvisor, IconHub, IconScanAI, IconBars } from "@/components/MizanIcons";
+import { IconGoldBar, IconArrowNE, IconHome, IconLedger, IconAdvisor, IconHub, IconScanAI, IconBars, IconDollar, IconEuro, BankLogoBadge } from "@/components/MizanIcons";
 import { registerDeviceBiometric, verifyDeviceBiometric, hasRegisteredBiometric } from "@/lib/biometric";
 
 type Lang = "ar" | "en";
@@ -266,6 +266,10 @@ export default function DashboardPage() {
   const [showAddWallet, setShowAddWallet] = useState(false);
   const [showAddDebt, setShowAddDebt] = useState(false);
   const [pendingAiReview, setPendingAiReview] = useState<any>(null);
+  const [regionalSubPresets, setRegionalSubPresets] = useState<any[]>(PRO_SUB_PRESETS);
+  const [regionalSubCurrency, setRegionalSubCurrency] = useState("EGP");
+  const [salarySnoozedToday, setSalarySnoozedToday] = useState(false);
+  const [showInterstitialOverlay, setShowInterstitialOverlay] = useState(false);
   const [navDir, setNavDir] = useState<"next" | "prev" | "fade">("fade");
   const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
   const [swipeStartY, setSwipeStartY] = useState<number | null>(null);
@@ -306,7 +310,7 @@ export default function DashboardPage() {
   const [subForm, setSubForm] = useState({ name: "", amount: "", cycle: "monthly" });
   const [goalForm, setGoalForm] = useState({ name: "", targetAmount: "", savedAmount: "0" });
   const [assetForm, setAssetForm] = useState({ type: "gold21", name: "", quantity: "", purchasePricePerUnit: "" });
-  const [gameyaForm, setGameyaForm] = useState({ name: "", monthlyShare: "", totalMembers: "10", payoutMonth: "5", paidMonths: "0" });
+  const [gameyaForm, setGameyaForm] = useState({ name: "", monthlyShare: "", totalMembers: "10", payoutMonth: "5", paidMonths: "0", payoutDate: "" });
   const [challengeForm, setChallengeForm] = useState({ title: "", targetDays: "7" });
   const [tripForm, setTripForm] = useState({ name: "", budget: "", spent: "0" });
 
@@ -900,6 +904,29 @@ export default function DashboardPage() {
     router.replace("/login");
   }
 
+  useEffect(() => {
+    fetch(`/api/subscriptions/prices?country=${encodeURIComponent(accountCountry || "مصر")}&currency=${encodeURIComponent(cur || "EGP")}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (Array.isArray(j?.items) && j.items.length > 0) {
+          setRegionalSubPresets(j.items);
+          setRegionalSubCurrency(j.currency || cur);
+        }
+      })
+      .catch(() => {});
+  }, [accountCountry, cur]);
+
+  useEffect(() => {
+    if (isPlus || loading) return;
+    if (globalSettings?.ads_enabled_global === false || globalSettings?.ads_interstitial_enabled === false) return;
+    const mins = Math.max(1, Number(globalSettings?.ads_interstitial_interval_min) || 5);
+    const id = setInterval(() => {
+      maybeShowInterstitialAd(profile?.plan, profile?.plan_expires_at, profile?.plan_billing_cycle, true);
+      setShowInterstitialOverlay(true);
+    }, mins * 60 * 1000);
+    return () => clearInterval(id);
+  }, [isPlus, loading, globalSettings?.ads_enabled_global, globalSettings?.ads_interstitial_enabled, globalSettings?.ads_interstitial_interval_min]);
+
   // Official Mizan AI Brand System Tokens (Charcoal #0D1117, Surface #14191F, Cloud #F7F8FA, Emerald #10B981, Gold #E5C07B, Royal #2563EB)
   const bgApp = isDark ? "bg-[#0D1117] text-[#F5F7FA]" : "bg-[#F7F8FA] text-[#0D1117]";
   const surface = isDark
@@ -1253,6 +1280,71 @@ export default function DashboardPage() {
           {/* ==================== 1. HOME SCREEN (01-home-dark-ar.png & 01-home-detail.png) ==================== */}
           {view === "home" && (
             <div className="space-y-5">
+
+              {/* Automatic Monthly Salary Confirmation Prompt (Only adds after user confirms!) */}
+              {(() => {
+                const now = new Date();
+                const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+                const payday = Number(data.settings?.salaryPayday) || 0;
+                const monthlySal = Number(data.settings?.monthlyIncome) || 0;
+                const due = data.settings?.autoSalaryEnabled && monthlySal > 0 && payday > 0 && now.getDate() >= payday && data.settings?.lastSalaryConfirmedMonth !== currentYM && !salarySnoozedToday;
+                if (!due) return null;
+                return (
+                  <div className={`p-4 rounded-2xl border border-[#10B981]/40 bg-[#10B981]/10 space-y-3`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-[#10B981]">{isAr ? "تأكيد نزول المرتب الشهري" : "Monthly Salary Confirmation"}</p>
+                        <p className="text-xs mt-1">{isAr ? `هل نزل مرتبك (${fmt(monthlySal)}) هذا الشهر؟` : `Did your monthly salary (${fmt(monthlySal)}) arrive?`}</p>
+                      </div>
+                      <Bell className="w-4 h-4 text-[#10B981] shrink-0" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={async () => {
+                          const targetW = data.settings?.salaryWalletId || data.wallets[0]?.id || "w_cash";
+                          const newTx = { id: `tx_sal_${Date.now()}`, type: "income", amount: monthlySal, currency: cur, walletId: targetW, category: "مرتب شهري", date: now.toISOString().split("T")[0], notes: isAr ? "الراتب الشهري" : "Monthly Salary" };
+                          const wallets = data.wallets.map((w: any) => (w.id === targetW ? { ...w, balance: Number(w.balance) + monthlySal } : w));
+                          await persistData({ ...data, wallets, transactions: [newTx, ...data.transactions], settings: { ...data.settings, lastSalaryConfirmedMonth: currentYM } });
+                          showToast(isAr ? "تمت إضافة المرتب إلى محفظتك ✓" : "Salary added to wallet ✓");
+                        }}
+                        className="py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold"
+                      >
+                        {isAr ? "نعم، نزل — أضفه" : "Yes, Add Now"}
+                      </button>
+                      <button onClick={() => setSalarySnoozedToday(true)} className={`py-2.5 rounded-xl text-xs font-semibold ${secondaryBtn}`}>
+                        {isAr ? "لسه متأخر" : "Delayed / Later"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Automatic Gam'eya Payout Confirmation Prompt */}
+              {(data.gameyas || []).filter((g: any) => g.payoutDate && !g.payoutCollected && g.payoutDate <= new Date().toISOString().split("T")[0]).map((g: any) => {
+                const payoutAmt = (Number(g.monthlyShare) || 0) * (Number(g.totalMembers) || 1);
+                return (
+                  <div key={`due_${g.id}`} className="p-4 rounded-2xl border border-[#E5C07B]/40 bg-[#E5C07B]/10 space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold text-[#E5C07B]">{isAr ? "ميعاد قبض الجمعية!" : "Gam'eya Payout Due!"}</p>
+                      <p className="text-xs mt-1">{isAr ? `جه دورك في «${g.name}» بمبلغ ${fmt(payoutAmt)}. هل استلمت المبلغ؟` : `Your turn for ${g.name} (${fmt(payoutAmt)}) is due.`}</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const targetW = data.wallets[0]?.id || "w_cash";
+                        const newTx = { id: `tx_gm_${Date.now()}`, type: "income", amount: payoutAmt, currency: cur, walletId: targetW, category: "مكافأة", date: new Date().toISOString().split("T")[0], notes: `${isAr ? "قبض جمعية" : "Gam'eya"}: ${g.name}` };
+                        const wallets = data.wallets.map((w: any) => (w.id === targetW ? { ...w, balance: Number(w.balance) + payoutAmt } : w));
+                        const gameyas = data.gameyas.map((x: any) => (x.id === g.id ? { ...x, payoutCollected: true } : x));
+                        await persistData({ ...data, wallets, gameyas, transactions: [newTx, ...data.transactions] });
+                        showToast(isAr ? "تمت إضافة مبلغ الجمعية لحسابك ✓" : "Gam'eya payout added ✓");
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold"
+                    >
+                      {isAr ? "نعم، استلمت — أضفه للمحفظة" : "Yes, Add Payout to Wallet"}
+                    </button>
+                  </div>
+                );
+              })}
+
               {/* Hero Safe-to-Spend Card (Always Deep Charcoal with subtle Radial Blue Glow) */}
               <div className="rounded-[26px] p-5 bg-[#121926] text-white border border-white/[0.08] relative overflow-hidden space-y-4 shadow-xl">
                 <div className="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full blur-3xl opacity-35" style={{ background: "radial-gradient(circle, rgba(37,99,235,0.75) 0%, transparent 72%)" }} />
@@ -1323,20 +1415,30 @@ export default function DashboardPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     {[
-                      { title: isAr ? "ذهب 21 / جم" : "Gold 21K / g", val: `${Math.round(data.marketRates?.gold21Egp || 4650).toLocaleString()} EGP`, icon: IconGoldBar },
-                      { title: isAr ? "ذهب 24 / جم" : "Gold 24K / g", val: `${Math.round(data.marketRates?.gold24Egp || 5314).toLocaleString()} EGP`, icon: IconGoldBar },
-                      { title: isAr ? "الدولار" : "US dollar", val: `${Number(data.marketRates?.usdEgp || 50.8).toFixed(2)} EGP`, icon: IconArrowNE },
-                      { title: isAr ? "اليورو" : "Euro", val: `${Number(data.marketRates?.eurEgp || 53.6).toFixed(2)} EGP`, icon: IconArrowNE },
+                      { key: "gold21Egp", title: isAr ? "ذهب 21 / جم" : "Gold 21K / g", curVal: Number(data.marketRates?.gold21Egp || 4650), prevVal: Number(data.prevMarketRates?.gold21Egp || data.marketRates?.gold21Egp || 4650), valStr: `${Math.round(data.marketRates?.gold21Egp || 4650).toLocaleString()} EGP`, icon: IconGoldBar, accent: "text-[#E5C07B]", isGold: true },
+                      { key: "gold24Egp", title: isAr ? "ذهب 24 / جم" : "Gold 24K / g", curVal: Number(data.marketRates?.gold24Egp || 5314), prevVal: Number(data.prevMarketRates?.gold24Egp || data.marketRates?.gold24Egp || 5314), valStr: `${Math.round(data.marketRates?.gold24Egp || 5314).toLocaleString()} EGP`, icon: IconGoldBar, accent: "text-[#E5C07B]", isGold: true },
+                      { key: "usdEgp", title: isAr ? "الدولار" : "US dollar", curVal: Number(data.marketRates?.usdEgp || 50.8), prevVal: Number(data.prevMarketRates?.usdEgp || data.marketRates?.usdEgp || 50.8), valStr: `${Number(data.marketRates?.usdEgp || 50.8).toFixed(2)} EGP`, icon: IconDollar, accent: "text-[#10B981]", isGold: false },
+                      { key: "eurEgp", title: isAr ? "اليورو" : "Euro", curVal: Number(data.marketRates?.eurEgp || 53.6), prevVal: Number(data.prevMarketRates?.eurEgp || data.marketRates?.eurEgp || 53.6), valStr: `${Number(data.marketRates?.eurEgp || 53.6).toFixed(2)} EGP`, icon: IconEuro, accent: "text-[#2563EB]", isGold: false },
                     ].map((item) => {
                       const MIcon = item.icon;
+                      const diff = item.curVal - item.prevVal;
+                      const trendCls = diff > 0.001
+                        ? "border-[#10B981]/45 bg-[#10B981]/[0.07]"
+                        : diff < -0.001
+                        ? "border-rose-500/45 bg-rose-500/[0.07]"
+                        : item.isGold
+                        ? (isDark ? "bg-[#14191F] border-[#E5C07B]/25" : "bg-white border-[#E5C07B]/40")
+                        : surface;
                       return (
-                        <div key={item.title} className={`p-4 rounded-2xl border space-y-1.5 ${surface}`}>
+                        <div key={item.key} className={`p-4 rounded-2xl border space-y-1.5 transition-colors ${trendCls}`}>
                           <div className="flex items-center justify-between">
-                            <span className={`text-[11px] ${muted}`}>{item.title}</span>
-                            <MIcon className="w-4 h-4 text-slate-400" />
+                            <span className={`text-[11px] font-medium ${item.isGold ? "text-[#E5C07B]" : muted}`}>{item.title}</span>
+                            <MIcon className={`w-4 h-4 ${item.accent}`} />
                           </div>
-                          <div className="text-sm font-semibold money-val">{item.val}</div>
-                          <p className={`text-[10px] ${muted}`}>{isAr ? "سعر مباشر" : "Live rate"}</p>
+                          <div className={`text-sm font-semibold money-val ${item.isGold ? "text-[#E5C07B]" : ""}`}>{item.valStr}</div>
+                          <p className={`text-[10px] font-medium ${diff > 0.001 ? "text-[#10B981]" : diff < -0.001 ? "text-rose-500" : muted}`}>
+                            {diff > 0.001 ? (isAr ? "▲ مرتفع" : "▲ Up") : diff < -0.001 ? (isAr ? "▼ منخفض" : "▼ Down") : (isAr ? "سعر مباشر" : "Live rate")}
+                          </p>
                         </div>
                       );
                     })}
@@ -1833,7 +1935,7 @@ export default function DashboardPage() {
                 {data.wallets.map((w: any) => (
                   <div key={w.id} className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center"><Wallet className="w-4 h-4" /></div>
+                      <BankLogoBadge name={w.name} type={w.type} />
                       <div><p className="text-xs font-semibold">{w.name}</p><p className={`text-[10px] ${muted}`}>{w.currency}</p></div>
                     </div>
                     <span className="text-sm font-semibold money-val">{fmt(w.balance, w.currency)}</span>
@@ -2034,7 +2136,7 @@ export default function DashboardPage() {
                   <span className="text-[10px] font-semibold text-[#10B981]">PLUS</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  {PRO_SUB_PRESETS.map((pr: any) => (
+                  {regionalSubPresets.map((pr: any) => (
                     <button
                       key={pr.name}
                       onClick={() => {
@@ -2045,7 +2147,7 @@ export default function DashboardPage() {
                       className={`p-4 rounded-2xl border text-start space-y-1 active:scale-95 transition ${surface}`}
                     >
                       <p className="text-xs font-semibold truncate">{isAr && pr.nameAr ? pr.nameAr : pr.name}</p>
-                      <p className="text-[11px] text-[#10B981]">{isAr ? "إضافة اشتراك +" : "+ Add"}</p>
+                      <p className="text-[11px] text-[#10B981] money-val">{pr.amount} {regionalSubCurrency} · {isAr ? "إضافة +" : "+ Add"}</p>
                     </button>
                   ))}
                 </div>
@@ -2165,11 +2267,20 @@ export default function DashboardPage() {
                     persistData({ ...data, gameyas: [...(data.gameyas || []), { id: `gm_${Date.now()}`, ...gameyaForm, monthlyShare: Number(gameyaForm.monthlyShare) }] });
                     setGameyaForm({ ...gameyaForm, name: "", monthlyShare: "" });
                   }}
-                  className={`p-4 rounded-2xl border grid grid-cols-3 gap-2 ${surface}`}
+                  className={`p-4 rounded-2xl border space-y-2.5 ${surface}`}
                 >
-                  <input value={gameyaForm.name} onChange={(e) => setGameyaForm({ ...gameyaForm, name: e.target.value })} placeholder={isAr ? "اسم الجمعية" : "Name"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <input type="number" value={gameyaForm.monthlyShare} onChange={(e) => setGameyaForm({ ...gameyaForm, monthlyShare: e.target.value })} placeholder={isAr ? "القسط" : "Share"} className={`px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
-                  <button className="py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "+ إضافة" : "+ Add"}</button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={gameyaForm.name} onChange={(e) => setGameyaForm({ ...gameyaForm, name: e.target.value })} placeholder={isAr ? "اسم الجمعية" : "Name"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                    <input type="number" value={gameyaForm.monthlyShare} onChange={(e) => setGameyaForm({ ...gameyaForm, monthlyShare: e.target.value })} placeholder={isAr ? "القسط الشهري" : "Monthly Share"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="number" value={gameyaForm.totalMembers} onChange={(e) => setGameyaForm({ ...gameyaForm, totalMembers: e.target.value })} placeholder={isAr ? "عدد الأفراد" : "Members"} className={`px-3 py-2.5 rounded-xl border text-xs ${inputCls}`} />
+                    <div>
+                      <input type="date" value={gameyaForm.payoutDate || ""} onChange={(e) => setGameyaForm({ ...gameyaForm, payoutDate: e.target.value })} className={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                    </div>
+                  </div>
+                  <p className={`text-[10px] ${muted}`}>{isAr ? "حدد تاريخ قبض دورك ليصلك إشعار تلقائي لإضافة المبلغ لحسابك." : "Set your payout date to get an automatic confirmation alert."}</p>
+                  <button className="w-full py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-semibold">{isAr ? "+ إضافة جمعية" : "+ Add Gam'eya"}</button>
                 </form>
               </div>
 
@@ -2346,6 +2457,29 @@ export default function DashboardPage() {
                     <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "اللغة" : "Language"}</label><select value={lang} onChange={(e) => persistData({ ...data, settings: { ...data.settings, lang: e.target.value } })} className={`w-full px-3 py-3 rounded-2xl border text-xs font-semibold ${inputCls}`}><option value="ar">العربية</option><option value="en">English</option></select></div>
                   </div>
                   <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "الدخل الشهري" : "Monthly Income"}</label><input type="number" value={data.settings.monthlyIncome || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlyIncome: Number(e.target.value) } })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
+                                    <div className={`p-4 rounded-2xl border space-y-3 ${surface}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold">{isAr ? "تذكير نزول المرتب التلقائي" : "Auto Salary Reminder"}</p>
+                        <p className={`text-[10px] ${muted}`}>{isAr ? "يصلك إشعار في يوم القبض للموافقة قبل الإضافة." : "Asks your confirmation on payday before adding."}</p>
+                      </div>
+                      <TogglePill checked={Boolean(data.settings.autoSalaryEnabled)} onToggle={() => setData({ ...data, settings: { ...data.settings, autoSalaryEnabled: !data.settings.autoSalaryEnabled } })} />
+                    </div>
+                    {data.settings.autoSalaryEnabled && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className={`block text-[10px] mb-1 ${muted}`}>{isAr ? "يوم القبض (1-31)" : "Payday (1-31)"}</label>
+                          <input type="number" min={1} max={31} value={data.settings.salaryPayday || 25} onChange={(e) => setData({ ...data, settings: { ...data.settings, salaryPayday: Number(e.target.value) } })} className={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`} />
+                        </div>
+                        <div>
+                          <label className={`block text-[10px] mb-1 ${muted}`}>{isAr ? "محفظة المرتب" : "Salary Wallet"}</label>
+                          <select value={data.settings.salaryWalletId || data.wallets[0]?.id || "w_cash"} onChange={(e) => setData({ ...data, settings: { ...data.settings, salaryWalletId: e.target.value } })} className={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}>
+                            {data.wallets.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   <div><label className={`block text-[11px] mb-1 ${muted}`}>{isAr ? "الادخار المحجوز" : "Reserved Savings"}</label><input type="number" value={data.settings.monthlySavingsGoal || ""} onChange={(e) => setData({ ...data, settings: { ...data.settings, monthlySavingsGoal: Number(e.target.value) } })} className={`w-full px-4 py-3 rounded-2xl border text-xs ${inputCls}`} /></div>
                   <button onClick={() => { persistData(data, { fullName: accountName, country: accountCountry, age: accountAge, gender: accountGender }); showToast(isAr ? "تم حفظ التعديلات ✓" : "Saved ✓"); }} className="w-full py-3.5 rounded-2xl bg-[#10B981] text-[#0D1117] text-sm font-semibold">
                     {isAr ? "حفظ التعديلات" : "Save Changes"}
@@ -2861,6 +2995,40 @@ export default function DashboardPage() {
               {isAr ? "تأكيد مسح البيانات" : "Confirm Wipe"}
             </button>
             <button onClick={() => setShowResetDataModal(false)} className={`w-full py-3 rounded-2xl text-xs font-semibold ${secondaryBtn}`}>{isAr ? "رجوع" : "Back"}</button>
+          </div>
+        </div>
+      )}
+
+      
+      {/* ==================== GOOGLE ADMOB BOTTOM BANNER (FREE USERS ONLY) ==================== */}
+      {!isPlus &&
+        globalSettings?.ads_enabled_global !== false &&
+        globalSettings?.ads_banner_enabled !== false &&
+        (globalSettings?.ads_banner_placement === "all" ||
+          !globalSettings?.ads_banner_placement ||
+          globalSettings?.ads_banner_placement === view) && (
+          <div className="fixed bottom-[74px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+            <div className={`max-w-lg w-full px-3.5 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-2 pointer-events-auto ${surface}`}>
+              <span className="flex items-center gap-2 truncate">
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[9px] font-bold">Ad</span>
+                <span className={muted}>{isAr ? "إعلان جوجل · قم بالترقية إلى Plus لإزالة الإعلانات" : "Google Ad · Upgrade to Plus to remove ads"}</span>
+              </span>
+              <button onClick={() => navigateTo("plus")} className="text-[#10B981] font-semibold shrink-0">{isAr ? "إزالة" : "Remove"}</button>
+            </div>
+          </div>
+        )}
+
+      {/* ==================== GOOGLE ADMOB TIMED INTERSTITIAL OVERLAY (FREE USERS) ==================== */}
+      {showInterstitialOverlay && !isPlus && (
+        <div className="fixed inset-0 z-[85] bg-black/90 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className={`max-w-sm w-full rounded-3xl border p-6 text-center space-y-4 ${surface}`}>
+            <div className="flex justify-between items-center">
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[10px] font-bold">Google Ad</span>
+              <button onClick={() => setShowInterstitialOverlay(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+            </div>
+            <h3 className="text-lg font-semibold">{isAr ? "مساحة إعلانية (AdMob)" : "AdMob Interstitial"}</h3>
+            <p className={`text-xs ${muted}`}>{isAr ? "استمتع بتجربة ميزان AI بدون أي إعلانات مع باقة Plus." : "Enjoy Mizan AI completely ad-free with Plus."}</p>
+            <button onClick={() => { setShowInterstitialOverlay(false); navigateTo("plus"); }} className="w-full py-3 rounded-2xl bg-[#E5C07B] text-[#0D1117] text-xs font-semibold">{isAr ? "اكتشف Plus بدون إعلانات" : "Go Ad-Free with Plus"}</button>
           </div>
         </div>
       )}
