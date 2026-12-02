@@ -94,6 +94,9 @@ import {
   Settings,
   Calendar,
   ScanLine,
+  Search,
+  BarChart3,
+  Layers,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePlan, isAccountBlocked } from "@/lib/plan-limits";
@@ -2031,7 +2034,7 @@ export default function DashboardPage() {
                   <span className="text-[10px] font-semibold text-[#10B981]">PLUS</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  {POPULAR_SUB_PRESETS.map((pr: any) => (
+                  {PRO_SUB_PRESETS.map((pr: any) => (
                     <button
                       key={pr.name}
                       onClick={() => {
