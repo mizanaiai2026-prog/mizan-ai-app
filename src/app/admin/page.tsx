@@ -1532,6 +1532,30 @@ export default function AdminPage() {
                     {drawerUser.account_status === "banned" ? "فك الحظر" : "حظر الحساب"}
                   </button>
                 </div>
+                {drawerUser.role !== "admin" && (
+                  <button
+                    onClick={async () => {
+                      const confirmed = window.confirm(`هل أنت متأكد من حذف حساب «${drawerUser.full_name || drawerUser.email}» وجميع بياناته نهائياً؟ لا يمكن التراجع عن هذه الخطوة.`);
+                      if (!confirmed) return;
+                      const res = await fetch("/api/admin/users/delete", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ userId: drawerUser.id }),
+                      });
+                      const json = await res.json().catch(() => ({}));
+                      if (res.ok) {
+                        setDrawerUser(null);
+                        setNotice("تم حذف حساب العميل وجميع بياناته نهائياً ✓");
+                        loadData();
+                      } else {
+                        setError(json?.error || "تعذر حذف الحساب.");
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition"
+                  >
+                    حذف الحساب نهائياً
+                  </button>
+                )}
                 <p className="text-[11px] text-slate-400 bg-[#F7F8FA] p-3 rounded-xl">تغيير الاشتراك لا يغيّر معاملات العميل المسجلة.</p>
               </div>
             </div>
