@@ -93,6 +93,9 @@ export default function AdminPage() {
     support_contact: "support@mizan-ai.app",
     support_whatsapp: "",
     privacy_policy_url: "",
+    privacy_policy_text: "",
+    privacy_policy_version: 1,
+    subscription_presets: [],
     terms_url: "",
     min_app_version: "1.0.0",
     feature_flags: {
@@ -124,6 +127,9 @@ export default function AdminPage() {
   const [drawerUser, setDrawerUser] = useState<any>(null);
   const [drawerPlan, setDrawerPlan] = useState("free");
   const [drawerNote, setDrawerNote] = useState("");
+  const [newPresetName, setNewPresetName] = useState("");
+  const [newPresetNameAr, setNewPresetNameAr] = useState("");
+  const [newPresetAmount, setNewPresetAmount] = useState("");
 
   // Payment Review State (10-payment-review.png)
   const [reviewPayment, setReviewPayment] = useState<any>(null);
@@ -1275,6 +1281,165 @@ export default function AdminPage() {
                       <div><label className="block text-[11px] text-slate-500 mb-1">البريد الإلكتروني</label><input value={settings.support_contact || ""} onChange={(e) => setSettings({ ...settings, support_contact: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" /></div>
                       <div><label className="block text-[11px] text-slate-500 mb-1">واتساب الدعم</label><input value={settings.support_whatsapp || ""} onChange={(e) => setSettings({ ...settings, support_whatsapp: e.target.value })} placeholder="+20..." className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" /></div>
                       <div><label className="block text-[11px] text-slate-500 mb-1">سياسة الخصوصية URL</label><input value={settings.privacy_policy_url || ""} onChange={(e) => setSettings({ ...settings, privacy_policy_url: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" /></div>
+                    </div>
+                  </div>
+
+                  {/* إدارة الاشتراكات السريعة وأسعارها (تظهر تلقائياً في تطبيق Flutter) */}
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">إدارة الاشتراكات السريعة والأسعار</h3>
+                        <p className="text-[11px] text-slate-500">أضف أو عدّل أسعار الاشتراكات الجاهزة — تظهر وتتحّدث تلقائياً في تطبيق الموبايل.</p>
+                      </div>
+                      <button
+                        disabled={savingSettings}
+                        onClick={() => saveSettingsPayload(settings, "تم حفظ قائمة الاشتراكات السريعة والأسعار ✓")}
+                        className="px-4 py-2 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold shrink-0"
+                      >
+                        حفظ الأسعار
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                      <input
+                        placeholder="الاسم بالعربي (مثال: شاهد VIP)"
+                        value={newPresetNameAr}
+                        onChange={(e) => setNewPresetNameAr(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <input
+                        placeholder="Name EN (e.g. Shahid VIP)"
+                        value={newPresetName}
+                        onChange={(e) => setNewPresetName(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <input
+                        type="number"
+                        placeholder="السعر الشهري"
+                        value={newPresetAmount}
+                        onChange={(e) => setNewPresetAmount(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const amt = Number(newPresetAmount);
+                          if ((!newPresetName.trim() && !newPresetNameAr.trim()) || !amt) return;
+                          const nextList = [
+                            ...(Array.isArray(settings.subscription_presets) ? settings.subscription_presets : []),
+                            {
+                              name: newPresetName.trim() || newPresetNameAr.trim(),
+                              nameAr: newPresetNameAr.trim() || newPresetName.trim(),
+                              amount: amt,
+                            },
+                          ];
+                          setSettings({ ...settings, subscription_presets: nextList });
+                          setNewPresetName("");
+                          setNewPresetNameAr("");
+                          setNewPresetAmount("");
+                        }}
+                        className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                      >
+                        + إضافة اشتراك سريع
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {(Array.isArray(settings.subscription_presets) ? settings.subscription_presets : []).map((pr: any, idx: number) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                          <input
+                            value={pr.nameAr || ""}
+                            onChange={(e) => {
+                              const list = [...settings.subscription_presets];
+                              list[idx] = { ...list[idx], nameAr: e.target.value };
+                              setSettings({ ...settings, subscription_presets: list });
+                            }}
+                            className="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                            placeholder="الاسم عربي"
+                          />
+                          <input
+                            value={pr.name || ""}
+                            onChange={(e) => {
+                              const list = [...settings.subscription_presets];
+                              list[idx] = { ...list[idx], name: e.target.value };
+                              setSettings({ ...settings, subscription_presets: list });
+                            }}
+                            className="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                            placeholder="Name EN"
+                          />
+                          <input
+                            type="number"
+                            value={pr.amount || 0}
+                            onChange={(e) => {
+                              const list = [...settings.subscription_presets];
+                              list[idx] = { ...list[idx], amount: Number(e.target.value) || 0 };
+                              setSettings({ ...settings, subscription_presets: list });
+                            }}
+                            className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const list = settings.subscription_presets.filter((_: any, i: number) => i !== idx);
+                              setSettings({ ...settings, subscription_presets: list });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+                          >
+                            حذف
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* إدارة سياسة الخصوصية الكاملة + إرسال إشعار وإلزام العملاء بالموافقة */}
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">سياسة الخصوصية وشروط الاستخدام (إصدار v{settings.privacy_policy_version || 1})</h3>
+                        <p className="text-[11px] text-slate-500">عند النشر كـ «تحديث إلزامي»، يصل إشعار لجميع العملاء وتظهر لهم شاشة الموافقة عند فتح التطبيق.</p>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={8}
+                      value={settings.privacy_policy_text || ""}
+                      onChange={(e) => setSettings({ ...settings, privacy_policy_text: e.target.value })}
+                      placeholder="اكتب نص سياسة الخصوصية الكامل هنا..."
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs leading-6"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        disabled={savingSettings}
+                        onClick={() => saveSettingsPayload(settings, "تم حفظ نص سياسة الخصوصية ✓")}
+                        className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold"
+                      >
+                        حفظ النص فقط
+                      </button>
+                      <button
+                        disabled={savingSettings}
+                        onClick={async () => {
+                          const nextVer = Number(settings.privacy_policy_version || 1) + 1;
+                          const nextSettings = { ...settings, privacy_policy_version: nextVer };
+                          await saveSettingsPayload(nextSettings, `تم نشر سياسة الخصوصية (إصدار v${nextVer}) وإرسال إشعار للعملاء ✓`);
+                          await fetch("/api/admin/notifications", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              title: "تحديث سياسة الخصوصية",
+                              message: "قامت الإدارة بتحديث سياسة الخصوصية وشروط الاستخدام. يرجى مراجعتها والموافقة عليها للمتابعة.",
+                              type: "system",
+                              display_style: "banner",
+                              target_scope: "all",
+                              push_to_device: true,
+                              is_active: true,
+                            }),
+                          }).catch(() => {});
+                          loadData();
+                        }}
+                        className="px-4 py-2.5 rounded-xl bg-[#10B981] text-[#0D1117] text-xs font-bold"
+                      >
+                        نشر تحديث إلزامي (v{Number(settings.privacy_policy_version || 1) + 1}) + إرسال إشعار للعملاء
+                      </button>
                     </div>
                   </div>
                 </div>
