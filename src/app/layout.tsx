@@ -4,27 +4,19 @@ import "./globals.css";
 
 const alexandria = Alexandria({
   subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-alexandria",
 });
 
 export const metadata: Metadata = {
-  title: "ميزان AI | توازن واضح",
-  description: "فلوسك أوضح. قراراتك أهدى. مساعدك المالي الذكي.",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "ميزان AI",
-  },
+  title: "لوحة تحكم ميزان AI | Mizan AI Admin v2.0",
+  description: "بوابة الإدارة والتحكم المركزي لتطبيق ميزان AI.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  viewportFit: "cover",
-  themeColor: "#0D1117",
+  themeColor: "#082485",
 };
 
 export default function RootLayout({
@@ -34,7 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ar" dir="rtl" className={alexandria.variable}>
-      <body className="font-sans antialiased selection:bg-[#10B981] selection:text-[#0D1117]">
+      <body className="font-sans antialiased selection:bg-[#2563EB] selection:text-white">
         {children}
       </body>
     </html>

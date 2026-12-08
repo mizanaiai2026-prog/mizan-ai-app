@@ -33,7 +33,14 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  if (!user && (pathname.startsWith("/dashboard") || pathname.startsWith("/admin"))) {
+  // Redirect any legacy /dashboard bookmark directly to /admin
+  if (pathname.startsWith("/dashboard")) {
+    const url = request.nextUrl.clone();
+    url.pathname = user ? "/admin" : "/login";
+    return NextResponse.redirect(url);
+  }
+
+  if (!user && pathname.startsWith("/admin")) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
@@ -41,7 +48,7 @@ export async function middleware(request: NextRequest) {
 
   if (user && (pathname === "/login" || pathname === "/")) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = "/admin";
     return NextResponse.redirect(url);
   }
 

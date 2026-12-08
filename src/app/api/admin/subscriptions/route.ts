@@ -19,7 +19,7 @@ async function verifyAdmin(req?: Request) {
   const admin = createAdminClient();
   const { data: me, error: meError } = await admin
     .from("profiles")
-    .select("role")
+    .select("role, full_name, email")
     .eq("id", user.id)
     .single();
 
@@ -28,10 +28,10 @@ async function verifyAdmin(req?: Request) {
   }
 
   if (me?.role !== "admin") {
-    return { error: `الحساب (${user.email}) ليس أدمن.`, status: 403 };
+    return { error: `الحساب (${user.email}) ليس حساب مسؤول (Super Admin).`, status: 403 };
   }
 
-  return { admin, user };
+  return { admin, user, me };
 }
 
 async function logAdminAudit(
@@ -94,6 +94,11 @@ export async function GET(req: Request) {
     );
 
     return NextResponse.json({
+      adminProfile: {
+        id: auth.user.id,
+        email: auth.user.email || auth.me?.email || "",
+        full_name: auth.me?.full_name || "مسؤول النظام",
+      },
       payments: payments || [],
       users,
       promos: promos || [],

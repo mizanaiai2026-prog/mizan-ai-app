@@ -1,55 +1,41 @@
-// @ts-nocheck
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  ArrowRight,
-  Users,
-  CreditCard,
-  RefreshCw,
-  Tag,
-  CheckCircle2,
-  LayoutDashboard,
-  Sliders,
   AlertTriangle,
-  BarChart3,
-  Image as ImageIcon,
-  Download,
-  X,
   Bell,
-  Search,
-  Clock,
-  ShieldCheck,
-  Wallet,
-  Calendar,
-  Plane,
-  Mic,
-  MessageSquare,
-  Copy,
-  Menu,
-  Sun,
-  Moon,
-  Sparkles,
+  CheckCircle2,
+  Coins,
   Crown,
-  Smartphone,
-  UserCheck,
-  History,
+  Image as ImageIcon,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Moon,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+  Users,
+  X,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { normalizePlan } from "@/lib/plan-limits";
-import { MizanLogo } from "@/components/MizanLogo";
-import { IconGoldBar, IconAdvisor, IconScanAI, IconBars } from "@/components/MizanIcons";
+import { MizanMark } from "@/components/MizanLogo";
 
-type AdminSection =
+type NavTab =
   | "overview"
-  | "features"
   | "users"
-  | "payments"
-  | "broadcast"
-  | "promos"
-  | "analytics";
+  | "billing"
+  | "features"
+  | "notifications"
+  | "system";
 
-function ToggleSwitch({
+function BlueToggle({
   checked,
   onChange,
   isDark = false,
@@ -62,41 +48,48 @@ function ToggleSwitch({
     <button
       type="button"
       onClick={onChange}
-      className={`w-12 h-6.5 rounded-full p-0.5 transition-all flex items-center shrink-0 ${
+      aria-pressed={checked}
+      className={`w-[46px] h-[26px] rounded-full p-[3px] transition-colors flex items-center shrink-0 ${
         checked
-          ? "bg-[#2563EB] justify-start shadow-[0_2px_10px_rgba(37,99,235,0.35)]"
+          ? "bg-[#2563EB] justify-end"
           : isDark
-          ? "bg-slate-700 justify-end"
-          : "bg-slate-200 justify-end"
+          ? "bg-[#263244] justify-start"
+          : "bg-[#D5DCE6] justify-start"
       }`}
     >
-      <span className="w-5 h-5 rounded-full bg-white shadow-sm transition-transform" />
+      <span className="w-[20px] h-[20px] rounded-full bg-white shadow-sm transition-transform" />
     </button>
   );
 }
 
-export default function AdminPage() {
-  const [section, setSection] = useState<AdminSection>("overview");
-  const [analyticsSubTab, setAnalyticsSubTab] = useState<"audience" | "control">("audience");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+export default function MizanAdminPortal() {
+  const router = useRouter();
+  const [tab, setTab] = useState<NavTab>("overview");
   const [isDark, setIsDark] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  const [payments, setPayments] = useState<any[]>([]);
+  // Live Backend State
+  const [adminProfile, setAdminProfile] = useState<{
+    id: string;
+    email: string;
+    full_name: string;
+  }>({ id: "", email: "", full_name: "مسؤول النظام" });
   const [users, setUsers] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
   const [promos, setPromos] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>({
-    plus_monthly_price: 79,
-    plus_yearly_price: 599,
-    plus_lifetime_price: 1499,
+    plus_monthly_price: 75,
+    plus_yearly_price: 490,
+    plus_lifetime_price: 1490,
     maintenance_mode: false,
-    maintenance_message: "تحديث خدمات التطبيق",
+    maintenance_message: "التطبيق في صيانة قصيرة لتحديث الخدمات — سنعود خلال دقائق.",
     announcement_text: "",
     ads_enabled_global: true,
     ads_banner_enabled: true,
     ads_banner_placement: "all",
-    ads_interstitial_enabled: true,
+    ads_interstitial_enabled: false,
     ads_interstitial_interval_min: 5,
     admob_banner_id: "",
     admob_interstitial_id: "",
@@ -106,15 +99,14 @@ export default function AdminPage() {
     live_rates_enabled: true,
     allow_new_signups: true,
     force_update_enabled: false,
-    force_update_url: "",
+    force_update_url: "https://play.google.com/store/apps/details?id=com.mizanai.mizan_ai",
+    min_app_version: "1.0.0",
     support_contact: "support@mizan-ai.app",
     support_whatsapp: "",
     privacy_policy_url: "",
     privacy_policy_text: "",
     privacy_policy_version: 1,
     subscription_presets: [],
-    terms_url: "",
-    min_app_version: "1.0.0",
     feature_flags: {
       ai_advisor: true,
       voice_entry: true,
@@ -133,135 +125,357 @@ export default function AdminPage() {
   });
 
   const [loading, setLoading] = useState(true);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
 
-  // Quick Global Search Popover
-  const [quickQuery, setQuickQuery] = useState("");
-  const [quickOpen, setQuickOpen] = useState(false);
+  // Top Global Search
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
 
-  // Users & Drawer State
-  const [search, setSearch] = useState("");
-  const [filterPlan, setFilterPlan] = useState<"all" | "plus" | "blocked">("all");
-  const [drawerUser, setDrawerUser] = useState<any>(null);
-  const [drawerPlan, setDrawerPlan] = useState("free");
-  const [drawerNote, setDrawerNote] = useState("");
+  // Tab 2: Users Master-Detail State (Matches Admin 02)
+  const [userFilter, setUserFilter] = useState<"all" | "plus" | "free" | "blocked">("all");
+  const [userSearch, setUserSearch] = useState("");
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
+  const [selectedTargetPlan, setSelectedTargetPlan] = useState<
+    "free" | "monthly" | "yearly" | "lifetime"
+  >("yearly");
+  const [selectedAdminNote, setSelectedAdminNote] = useState(
+    "منح إداري مباشر — بدون اشتراك متجر بلاي"
+  );
+  const [updatingUser, setUpdatingUser] = useState(false);
 
-  // Direct Admin Plan Grant State (No Google Play subscription required)
-  const [grantIdentifier, setGrantIdentifier] = useState("");
-  const [grantCycle, setGrantCycle] = useState<"monthly" | "yearly" | "lifetime" | "free">("yearly");
-  const [grantNote, setGrantNote] = useState("");
+  // Tab 3: Direct Manual Grant & Billing Feed (Matches Admin 03)
+  const [grantIdentity, setGrantIdentity] = useState("");
+  const [grantPlan, setGrantPlan] = useState<"yearly" | "monthly" | "lifetime" | "free">("yearly");
+  const [grantNote, setGrantNote] = useState("تجاوز Google Play — تفعيل إداري مجاني");
   const [grantBusy, setGrantBusy] = useState(false);
-  const [paymentFilter, setPaymentFilter] = useState<"all" | "google_play" | "admin" | "pending">("all");
+  const [billingFilter, setBillingFilter] = useState<"all" | "google_play" | "admin">("all");
 
-  // Presets State
-  const [newPresetName, setNewPresetName] = useState("");
-  const [newPresetNameAr, setNewPresetNameAr] = useState("");
-  const [newPresetAmount, setNewPresetAmount] = useState("");
+  // Promo Generator (Inside Billing Tab)
+  const [newPromoCode, setNewPromoCode] = useState("");
+  const [newPromoDays, setNewPromoDays] = useState("30");
+  const [newPromoMax, setNewPromoMax] = useState("100");
+  const [promoBusy, setPromoBusy] = useState(false);
 
-  // Legacy Payment Review State
-  const [reviewPayment, setReviewPayment] = useState<any>(null);
-  const [reviewDuration, setReviewDuration] = useState("yearly");
+  // Tab 4: Quick Subscription Presets
+  const [showAddPreset, setShowAddPreset] = useState(false);
+  const [presetNameAr, setPresetNameAr] = useState("");
+  const [presetNameEn, setPresetNameEn] = useState("");
+  const [presetPrice, setPresetPrice] = useState("");
 
-  // Emergency Confirmation Modal
-  const [emergencyModal, setEmergencyModal] = useState<null | "maintenance" | "force_update">(null);
-  const [emergencyReason, setEmergencyReason] = useState("تحديث خدمات التطبيق");
-
-  // Promo Form
-  const [promoCode, setPromoCode] = useState("");
-  const [promoType, setPromoType] = useState<"discount_percent" | "activate_plus">("discount_percent");
-  const [promoDiscount, setPromoDiscount] = useState("20");
-  const [promoDays, setPromoDays] = useState("30");
-  const [promoMaxUses, setPromoMaxUses] = useState("100");
-  const [creatingPromo, setCreatingPromo] = useState(false);
-
-  // Broadcast Form
-  const [bcForm, setBcForm] = useState({
+  // Tab 5: Notifications & Top Announcement (Matches Admin 05)
+  const [notifForm, setNotifForm] = useState({
     title: "",
     message: "",
-    type: "offer",
-    display_style: "banner",
-    target_scope: "all",
+    target_scope: "all" as "all" | "free" | "plus" | "user",
     targetIdentifier: "",
+    display_style: "banner" as "banner" | "popup",
+    cta_label: "افتح الآن",
     promo_code: "",
     image_url: "",
-    cta_label: "",
-    cta_url: "",
-    starts_at: "",
-    ends_at: "",
     push_to_device: true,
   });
-  const [sendingBc, setSendingBc] = useState(false);
+  const [sendingNotif, setSendingNotif] = useState(false);
+
+  // Admin 09: High-Safety Confirmation Modals (Maintenance / Force Update / Delete User)
+  const [safetyModal, setSafetyModal] = useState<
+    null | { kind: "maintenance" | "force_update" | "delete_user"; targetUser?: any }
+  >(null);
+  const [safetyReason, setSafetyReason] = useState("");
+  const [deleteConfirmWord, setDeleteConfirmWord] = useState("");
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("mizan_admin_theme");
-      if (saved === "dark") setIsDark(true);
+      if (localStorage.getItem("mizan_admin_v2_theme") === "dark") {
+        setIsDark(true);
+      }
     } catch {}
-    loadData();
+    fetchPortalData();
   }, []);
 
-  function toggleAdminTheme() {
+  function toggleTheme() {
     const next = !isDark;
     setIsDark(next);
     try {
-      localStorage.setItem("mizan_admin_theme", next ? "dark" : "light");
+      localStorage.setItem("mizan_admin_v2_theme", next ? "dark" : "light");
     } catch {}
   }
 
-  async function loadData() {
+  async function fetchPortalData() {
     setLoading(true);
     setError("");
     try {
-      const [res, bcRes] = await Promise.all([
+      const [subRes, notifRes] = await Promise.all([
         fetch("/api/admin/subscriptions", { cache: "no-store" }),
         fetch("/api/admin/notifications", { cache: "no-store" }),
       ]);
-      const data = await res.json().catch(() => ({}));
-      const bcData = await bcRes.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.error || `تعذر تحميل البيانات (${res.status})`);
+      const subJson = await subRes.json().catch(() => ({}));
+      const notifJson = await notifRes.json().catch(() => ({}));
+
+      if (!subRes.ok) {
+        if (subRes.status === 401 || subRes.status === 403) {
+          router.replace("/login");
+          return;
+        }
+        setError(subJson?.error || "تعذر تحميل بيانات لوحة التحكم.");
         return;
       }
-      setPayments(Array.isArray(data.payments) ? data.payments : []);
-      setUsers(Array.isArray(data.users) ? data.users : []);
-      setPromos(Array.isArray(data.promos) ? data.promos : []);
-      setAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
-      setNotifications(Array.isArray(bcData.notifications) ? bcData.notifications : []);
-      if (data.settings) setSettings((prev: any) => ({ ...prev, ...data.settings }));
-    } catch (err: any) {
-      setError(err?.message || "حدث خطأ أثناء الاتصال بالسيرفر.");
+
+      if (subJson.adminProfile) setAdminProfile(subJson.adminProfile);
+      const loadedUsers = Array.isArray(subJson.users) ? subJson.users : [];
+      setUsers(loadedUsers);
+      setPayments(Array.isArray(subJson.payments) ? subJson.payments : []);
+      setPromos(Array.isArray(subJson.promos) ? subJson.promos : []);
+      setAuditLogs(Array.isArray(subJson.auditLogs) ? subJson.auditLogs : []);
+      setNotifications(Array.isArray(notifJson.notifications) ? notifJson.notifications : []);
+      if (subJson.settings) {
+        setSettings((prev: any) => ({
+          ...prev,
+          ...subJson.settings,
+          feature_flags: {
+            ...(prev.feature_flags || {}),
+            ...(subJson.settings.feature_flags || {}),
+          },
+        }));
+      }
+
+      if (loadedUsers.length > 0 && !selectedUserId) {
+        const first = loadedUsers[0];
+        setSelectedUserId(first.id);
+        const eff = normalizePlan(first.plan, first.plan_expires_at, first.plan_billing_cycle);
+        setSelectedTargetPlan(
+          eff === "free" ? "yearly" : (first.plan_billing_cycle as any) || "yearly"
+        );
+      }
+    } catch {
+      setError("تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.");
     } finally {
       setLoading(false);
     }
   }
 
-  async function saveSettingsPayload(customSettings: any, successMsg: string) {
-    setSavingSettings(true);
+  async function persistSettings(nextSettings: any, msg = "تم حفظ ونشر الإعدادات فوراً ✓") {
+    setSaving(true);
     setError("");
     setNotice("");
     try {
       const res = await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(customSettings),
+        body: JSON.stringify(nextSettings),
       });
-      const data = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "فشل حفظ الإعدادات.");
+        setError(json?.error || "تعذر حفظ الإعدادات.");
         return;
       }
-      if (data.settings) setSettings((prev: any) => ({ ...prev, ...data.settings }));
-      setNotice(successMsg);
+      if (json.settings) {
+        setSettings((prev: any) => ({ ...prev, ...json.settings }));
+      }
+      setNotice(msg);
+      fetchPortalData();
     } finally {
-      setSavingSettings(false);
+      setSaving(false);
     }
   }
 
-  async function handleDirectAdminGrant(e: any) {
+  async function handleSignOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.replace("/login");
+  }
+
+  // Computed Analytics & Counts
+  const plusUsers = useMemo(
+    () =>
+      users.filter(
+        (u) => normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle) === "plus"
+      ),
+    [users]
+  );
+  const freeUsersCount = Math.max(0, users.length - plusUsers.length);
+  const blockedUsers = useMemo(
+    () =>
+      users.filter((u) => u.account_status === "banned" || u.account_status === "suspended"),
+    [users]
+  );
+
+  const yearlyCount = plusUsers.filter((u) => u.plan_billing_cycle === "yearly").length;
+  const monthlyCount = plusUsers.filter((u) => u.plan_billing_cycle === "monthly").length;
+  const lifetimeCount = plusUsers.filter(
+    (u) => !u.plan_billing_cycle || u.plan_billing_cycle === "lifetime"
+  ).length;
+
+  const conversionRate =
+    users.length > 0 ? ((plusUsers.length / users.length) * 100).toFixed(1) : "0.0";
+
+  const estimatedMrr = useMemo(() => {
+    const mPrice = Number(settings.plus_monthly_price) || 75;
+    const yPrice = Number(settings.plus_yearly_price) || 490;
+    return Math.round(monthlyCount * mPrice + yearlyCount * (yPrice / 12));
+  }, [monthlyCount, yearlyCount, settings.plus_monthly_price, settings.plus_yearly_price]);
+
+  const newThisWeek = useMemo(() => {
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return users.filter((u) => u.created_at && new Date(u.created_at).getTime() >= weekAgo).length;
+  }, [users]);
+
+  const playActivationsCount = useMemo(
+    () =>
+      payments.filter((p) => String(p.method || "").toLowerCase().includes("google play")).length,
+    [payments]
+  );
+
+  const monthlyGrowthBars = useMemo(() => {
+    const arMonths = [
+      "يناير",
+      "فبراير",
+      "مارس",
+      "أبريل",
+      "مايو",
+      "يونيو",
+      "يوليو",
+      "أغسطس",
+      "سبتمبر",
+      "أكتوبر",
+      "نوفمبر",
+      "ديسمبر",
+    ];
+    const now = new Date();
+    const list: { label: string; count: number; current: boolean }[] = [];
+    for (let i = 7; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const cnt = users.filter((u) => String(u.created_at || "").startsWith(ym)).length;
+      list.push({
+        label: arMonths[d.getMonth()],
+        count: cnt,
+        current: i === 0,
+      });
+    }
+    return list;
+  }, [users]);
+
+  const audienceStats = useMemo(() => {
+    const total = Math.max(1, users.length);
+    const countryMap: Record<string, number> = {};
+    const ageBuckets = { "25 - 34 سنة": 0, "18 - 24 سنة": 0, "35 - 45+ سنة": 0 };
+    let totalAiCalls = 0;
+
+    for (const u of users) {
+      const c = (u.country || "").trim() || "مصر";
+      countryMap[c] = (countryMap[c] || 0) + 1;
+      const age = Number(u.age) || 0;
+      if (age >= 18 && age <= 24) ageBuckets["18 - 24 سنة"] += 1;
+      else if (age >= 35) ageBuckets["35 - 45+ سنة"] += 1;
+      else ageBuckets["25 - 34 سنة"] += 1;
+      totalAiCalls += Number(u.ai_requests_used) || 0;
+    }
+
+    const topCountries = Object.entries(countryMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, cnt]) => ({ name, pct: Math.round((cnt / total) * 100) }));
+
+    const ages = Object.entries(ageBuckets).map(([label, cnt]) => ({
+      label,
+      pct: users.length > 0 ? Math.round((cnt / total) * 100) : 0,
+    }));
+
+    return { topCountries, ages, totalAiCalls };
+  }, [users]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (q) {
+        const hay = `${u.full_name || ""} ${u.email || ""} ${u.user_code || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      const eff = normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle);
+      if (userFilter === "plus") return eff === "plus";
+      if (userFilter === "free") return eff === "free";
+      if (userFilter === "blocked")
+        return u.account_status === "banned" || u.account_status === "suspended";
+      return true;
+    });
+  }, [users, userSearch, userFilter]);
+
+  const selectedUser = useMemo(
+    () =>
+      users.find((u) => u.id === selectedUserId) ||
+      filteredUsers[0] ||
+      users[0] ||
+      null,
+    [users, selectedUserId, filteredUsers]
+  );
+
+  const globalResults = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q) return [];
+    return users
+      .filter((u) =>
+        `${u.full_name || ""} ${u.email || ""} ${u.user_code || ""}`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 6);
+  }, [globalQuery, users]);
+
+  const filteredBillingRecords = useMemo(() => {
+    return payments.filter((p) => {
+      const method = String(p.method || "").toLowerCase();
+      if (billingFilter === "google_play") return method.includes("google play");
+      if (billingFilter === "admin")
+        return method.includes("admin") || String(p.method || "").includes("إداري");
+      return true;
+    });
+  }, [payments, billingFilter]);
+
+  function selectClientRow(u: any) {
+    setSelectedUserId(u.id);
+    const eff = normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle);
+    setSelectedTargetPlan(
+      eff === "free" ? "yearly" : (u.plan_billing_cycle as any) || "lifetime"
+    );
+    setSelectedAdminNote("منح إداري مباشر — بدون اشتراك متجر بلاي");
+  }
+
+  async function applyPlanToSelectedClient() {
+    if (!selectedUser) return;
+    setUpdatingUser(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_plan",
+          userId: selectedUser.id,
+          billingCycle: selectedTargetPlan,
+          note: selectedAdminNote,
+          status: "approved",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json?.error || "تعذر تحديث باقة العميل.");
+        return;
+      }
+      setNotice(
+        `تم تحديث باقة «${selectedUser.full_name || selectedUser.email}» بنجاح بدون متجر بلاي ✓`
+      );
+      fetchPortalData();
+    } finally {
+      setUpdatingUser(false);
+    }
+  }
+
+  async function handleDirectGrantForm(e: FormEvent) {
     e.preventDefault();
-    if (!grantIdentifier.trim()) {
+    if (!grantIdentity.trim()) {
       setError("أدخل البريد الإلكتروني أو كود العميل (MZ-XXXXX) أولاً.");
       return;
     }
@@ -274,33 +488,26 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update_plan",
-          identifier: grantIdentifier.trim(),
-          billingCycle: grantCycle,
+          identifier: grantIdentity.trim(),
+          billingCycle: grantPlan,
           note: grantNote.trim() || "منح إداري مباشر من لوحة التحكم",
           status: "approved",
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "تعذر تحويل باقة الحساب.");
+        setError(json?.error || "لم يتم العثور على الحساب أو تعذر التفعيل.");
         return;
       }
-      setNotice(
-        grantCycle === "free"
-          ? `تم إرجاع الحساب (${grantIdentifier.trim()}) إلى الباقة المجانية Free ✓`
-          : `تم منح باقة Plus (${
-              grantCycle === "lifetime" ? "مدى الحياة VIP" : grantCycle === "yearly" ? "سنوي" : "شهري"
-            }) للحساب (${grantIdentifier.trim()}) بدون اشتراك متجر بلاي ✓`
-      );
-      setGrantIdentifier("");
-      setGrantNote("");
-      loadData();
+      setNotice(`تم تفعيل الباقة للحساب (${grantIdentity.trim()}) كمنح إداري محمي ✓`);
+      setGrantIdentity("");
+      fetchPortalData();
     } finally {
       setGrantBusy(false);
     }
   }
 
-  function handleImageUpload(e: any) {
+  function handleBannerImageSelect(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -313,2039 +520,1304 @@ export default function AdminPage() {
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        setBcForm((prev) => ({ ...prev, image_url: canvas.toDataURL("image/jpeg", 0.82) }));
+        setNotifForm((prev) => ({
+          ...prev,
+          image_url: canvas.toDataURL("image/jpeg", 0.82),
+        }));
       };
       img.src = String(reader.result || "");
     };
     reader.readAsDataURL(file);
   }
 
-  function exportUsersCSV() {
+  function exportAdminReportCSV() {
     const rows = [
-      ["User ID", "Name", "Email", "Plan", "Cycle", "Source", "Status", "Country", "Age", "Gender", "AI Used"],
+      [
+        "User Code",
+        "Full Name",
+        "Email",
+        "Plan",
+        "Billing Cycle",
+        "Plan Source",
+        "Status",
+        "Country",
+        "Age",
+        "AI Requests",
+        "Joined At",
+      ],
       ...users.map((u) => [
         u.user_code || "",
-        (u.full_name || "").replace(/,/g, " "),
+        String(u.full_name || "").replace(/,/g, " "),
         u.email || "",
-        u.plan || "free",
+        normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle),
         u.plan_billing_cycle || "free",
         u.plan_source || "free",
         u.account_status || "active",
         u.country || "",
         u.age || "",
-        u.gender || "",
         u.ai_requests_used || 0,
+        u.created_at ? String(u.created_at).slice(0, 10) : "",
       ]),
     ];
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob(["\uFEFF" + rows.map((r) => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8;" })
-    );
-    a.download = `mizan-users-${new Date().toISOString().split("T")[0]}.csv`;
-    a.click();
+    const blob = new Blob(["\uFEFF" + rows.map((r) => r.join(",")).join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `mizan-admin-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
   }
 
-  const plusUsers = users.filter(
-    (u) => normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle) === "plus"
-  );
-  const freeCount = Math.max(0, users.length - plusUsers.length);
-  const pendingPayments = payments.filter((p) => p.status === "pending");
-  const googlePlayActivations = payments.filter((p) =>
-    String(p.method || "").toLowerCase().includes("google play")
-  );
-  const adminGrantActivations = payments.filter(
-    (p) =>
-      String(p.method || "").includes("إداري") ||
-      String(p.method || "").toLowerCase().includes("admin")
-  );
-  const totalAi = users.reduce((s, u) => s + (Number(u.ai_requests_used) || 0), 0);
-  const conversionRate =
-    users.length > 0 ? ((plusUsers.length / users.length) * 100).toFixed(1) : "0.0";
+  // Exact Figma Redesign 2.0 Surface & Color Tokens (Light Admin 01 / Dark Admin 08)
+  const canvasCls = isDark ? "bg-[#0B0F14] text-[#F8FAFC]" : "bg-[#F2F4F8] text-[#0B1220]";
+  const cardCls = isDark
+    ? "bg-[#121822] border border-[#1E293B] shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+    : "bg-white shadow-[0_8px_24px_rgba(10,18,33,0.06)]";
+  const softRowCls = isDark ? "bg-[#192231]" : "bg-[#EEF1F6]";
+  const brandSoftRowCls = isDark
+    ? "bg-[#17284E] border border-[#2563EB]/40"
+    : "bg-[#E8EFFF]";
+  const mutedCls = isDark ? "text-[#94A3B8]" : "text-[#6B7280]";
+  const pillSearchCls = isDark
+    ? "bg-[#121822] border border-[#1E293B] text-white"
+    : "bg-white shadow-[0_8px_24px_rgba(10,18,33,0.06)] text-[#0B1220]";
 
-  const demographics = useMemo(() => {
-    const countries: Record<string, number> = {};
-    const genders = { male: 0, female: 0, unspecified: 0 };
-    const ages: Record<string, number> = { "18-24": 0, "25-34": 0, "35-45": 0, أخرى: 0 };
-    for (const u of users) {
-      const c = (u.country || "").trim() || "غير محدد";
-      countries[c] = (countries[c] || 0) + 1;
-      if (u.gender === "male") genders.male += 1;
-      else if (u.gender === "female") genders.female += 1;
-      else genders.unspecified += 1;
-      const a = Number(u.age);
-      if (a >= 18 && a <= 24) ages["18-24"] += 1;
-      else if (a >= 25 && a <= 34) ages["25-34"] += 1;
-      else if (a >= 35 && a <= 45) ages["35-45"] += 1;
-      else ages["أخرى"] += 1;
-    }
-    return {
-      sortedCountries: Object.entries(countries)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5),
-      genders,
-      ages,
-    };
-  }, [users]);
-
-  const filteredUsers = users.filter((u) => {
-    const q = search.toLowerCase();
-    const matchText =
-      (u.email || "").toLowerCase().includes(q) ||
-      (u.full_name || "").toLowerCase().includes(q) ||
-      (u.user_code || "").toLowerCase().includes(q);
-    if (!matchText) return false;
-    const effPlan = normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle);
-    if (filterPlan === "plus") return effPlan === "plus";
-    if (filterPlan === "blocked")
-      return u.account_status === "banned" || u.account_status === "suspended";
-    return true;
-  });
-
-  const filteredPayments = payments.filter((p) => {
-    const m = String(p.method || "").toLowerCase();
-    if (paymentFilter === "google_play") return m.includes("google play");
-    if (paymentFilter === "admin") return m.includes("admin") || String(p.method || "").includes("إداري");
-    if (paymentFilter === "pending") return p.status === "pending";
-    return true;
-  });
-
-  const quickMatches = useMemo(() => {
-    const q = quickQuery.trim().toLowerCase();
-    if (!q) return [];
-    return users
-      .filter(
-        (u) =>
-          (u.full_name || "").toLowerCase().includes(q) ||
-          (u.email || "").toLowerCase().includes(q) ||
-          (u.user_code || "").toLowerCase().includes(q)
-      )
-      .slice(0, 5);
-  }, [quickQuery, users]);
-
-  const navItems: { id: AdminSection; label: string; icon: any; badge?: number }[] = [
-    { id: "overview", label: "نظرة عامة", icon: LayoutDashboard },
-    { id: "users", label: "العملاء والحسابات", icon: Users, badge: users.length },
-    {
-      id: "payments",
-      label: "اشتراكات Play والمنح اليدوي",
-      icon: CreditCard,
-      badge: pendingPayments.length || undefined,
-    },
-    { id: "features", label: "تشغيل وإيقاف الميزات", icon: Sliders },
-    { id: "broadcast", label: "الإشعارات والعروض", icon: Bell },
-    { id: "promos", label: "أكواد الخصم والتفعيل", icon: Tag },
-    { id: "analytics", label: "التحليلات والإعدادات", icon: BarChart3 },
+  const sidebarItems: { id: NavTab; label: string; icon: any }[] = [
+    { id: "overview", label: "نظرة عامة والجمهور", icon: LayoutGrid },
+    { id: "users", label: "العملاء والاشتراكات", icon: Users },
+    { id: "billing", label: "اشتراكات Play والمنح اليدوي", icon: Crown },
+    { id: "features", label: "الميزات والاشتراكات السريعة", icon: SlidersHorizontal },
+    { id: "notifications", label: "الإشعارات والإعلانات", icon: Bell },
+    { id: "system", label: "الأسعار، السياسات والصيانة", icon: Shield },
   ];
 
-  const totalCount = Math.max(1, users.length);
+  const SidebarContent = (
+    <div className="h-full flex flex-col justify-between gap-4">
+      <div className="space-y-4">
+        {/* Top Brand Lockup (Exact match to Figma Sidebar · RTL) */}
+        <div className="flex items-center justify-between gap-3 px-1">
+          <div className="flex items-center gap-3">
+            <div className="w-[44px] h-[44px] rounded-[16px] bg-white/20 border-[1.5px] border-white/40 flex items-center justify-center shrink-0">
+              <MizanMark size={28} withBadge={false} onBlue={true} />
+            </div>
+            <div>
+              <p className="text-[20px] font-bold text-white tracking-[-0.2px] leading-tight">
+                ميزان AI
+              </p>
+              <p className="text-[11px] font-medium text-white/70">لوحة التحكم · v2.0</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(false)}
+            className="lg:hidden w-8 h-8 rounded-xl bg-white/15 text-white flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-  // Theme tokens matching Figma Redesign 2.0
-  const pageBg = isDark ? "bg-[#0B0F14] text-slate-100" : "bg-[#F2F4F8] text-[#0B1220]";
-  const cardCls = isDark
-    ? "bg-[#121821] border border-[#1F2937] shadow-[0_8px_24px_rgba(0,0,0,0.28)] rounded-[26px]"
-    : "bg-white border border-slate-200/70 shadow-[0_8px_28px_rgba(10,18,33,0.05)] rounded-[26px]";
-  const subBoxCls = isDark
-    ? "bg-[#17202D] border border-[#243244] rounded-2xl"
-    : "bg-[#F6F8FC] border border-slate-200/80 rounded-2xl";
-  const inputCls = isDark
-    ? "bg-[#0E141C] border border-[#243244] text-white placeholder:text-slate-500 focus:border-[#3B82F6] focus:outline-none"
-    : "bg-[#F8FAFD] border border-slate-200 text-[#0B1220] placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none";
-  const mutedText = isDark ? "text-slate-400" : "text-slate-500";
-  const tableHeadCls = isDark
-    ? "bg-[#161E2A] text-slate-400 border-b border-[#1F2937]"
-    : "bg-[#F7F9FC] text-slate-500 border-b border-slate-100";
-  const tableDivideCls = isDark ? "divide-[#1F2937]" : "divide-slate-100";
+        <div className="h-px bg-white/16 w-full" />
+
+        {/* 6 Pill Navigation Tabs */}
+        <nav className="space-y-1.5">
+          {sidebarItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  setMobileDrawerOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-4 py-[13px] rounded-full text-[13.5px] transition-all ${
+                  active
+                    ? isDark
+                      ? "bg-[#0F1623] text-[#60A5FA] font-semibold shadow-md"
+                      : "bg-white text-[#2563EB] font-semibold shadow-md"
+                    : "text-white/85 hover:bg-white/10 font-medium"
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Super Admin Profile & Logout Pill */}
+      <div className="bg-white/14 border border-white/22 rounded-[22px] px-[14px] py-[12px] flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[12.5px] font-semibold text-white truncate">
+            {adminProfile.full_name || "مسؤول النظام"}
+          </p>
+          <p className="text-[11px] font-medium text-[#73FABF]">Super Admin ●</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          title="تسجيل الخروج"
+          className="w-8 h-8 rounded-xl hover:bg-white/15 text-white/90 flex items-center justify-center shrink-0 transition"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <div dir="rtl" className={`min-h-screen ${pageBg} flex flex-col lg:flex-row transition-colors`}>
-      {/* Mobile Backdrop */}
-      {mobileMenuOpen && (
+    <div dir="rtl" className={`min-h-screen ${canvasCls} transition-colors`}>
+      {/* Mobile Slide-Over Sidebar Drawer */}
+      {mobileDrawerOpen && (
         <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-xs lg:hidden"
-        />
+          onClick={() => setMobileDrawerOpen(false)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs lg:hidden flex justify-start"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-[280px] h-full bg-gradient-to-b from-[#082485] via-[#0F40C7] via-[55%] to-[#051442] p-5 shadow-2xl"
+          >
+            {SidebarContent}
+          </div>
+        </div>
       )}
 
-      {/* Floating Royal-Blue Gradient RTL Sidebar (Figma Redesign 2.0) */}
-      <aside
-        className={`${
-          mobileMenuOpen ? "flex" : "hidden lg:flex"
-        } fixed lg:sticky top-0 lg:top-4 inset-y-0 right-0 z-40 w-72 lg:w-[276px] lg:my-4 lg:mr-4 lg:h-[calc(100vh-2rem)] lg:rounded-[30px] bg-gradient-to-b from-[#0A2E9E] via-[#1B49C8] to-[#061547] text-white p-5 flex-col justify-between gap-6 shrink-0 overflow-y-auto shadow-[0_18px_45px_rgba(15,52,166,0.32)] border border-white/15`}
-      >
-        <div className="space-y-6">
-          <div className="flex items-center justify-between px-1">
-            <div>
-              <MizanLogo variant="horizontal" size="sm" isDark={true} isAr={true} />
-              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/12 border border-white/15 text-[10px] text-blue-100 font-semibold">
-                <Crown className="w-3 h-3 text-[#E5C07B]" />
-                <span>لوحة التحكم الرئيسية · v2.0</span>
-              </div>
-            </div>
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden p-2 rounded-xl bg-white/15 text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      {/* Main Centered Container Matching Figma 1440px Grid */}
+      <div className="max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-[28px] flex flex-col lg:flex-row gap-[22px] items-start">
+        {/* Floating Royal-Blue RTL Sidebar (Desktop) */}
+        <aside className="hidden lg:block sticky top-[28px] w-[264px] h-[calc(100vh-56px)] min-h-[760px] rounded-[32px] bg-gradient-to-b from-[#082485] via-[#0F40C7] via-[55%] to-[#051442] px-[18px] py-[24px] shadow-[0_12px_32px_rgba(10,18,33,0.16)] shrink-0">
+          {SidebarContent}
+        </aside>
 
-          <nav className="space-y-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setSection(item.id);
-                    setReviewPayment(null);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl text-xs transition-all ${
-                    active
-                      ? "bg-white text-[#1238B8] font-extrabold shadow-[0_6px_18px_rgba(0,0,0,0.18)]"
-                      : "text-blue-100/85 hover:bg-white/12 hover:text-white font-semibold"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#2563EB]" : ""}`} />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        active ? "bg-[#2563EB]/12 text-[#1238B8]" : "bg-white/15 text-white"
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        {/* Main Workspace Area */}
+        <div className="flex-1 min-w-0 w-full space-y-[20px]">
+          {/* Top Utility Bar (Search Pill + Theme Button + Supabase Sync Pill) */}
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-1 min-w-[240px] max-w-[460px]">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                className={`lg:hidden w-[44px] h-[44px] rounded-full flex items-center justify-center shrink-0 ${pillSearchCls}`}
+              >
+                <Menu className="w-5 h-5" />
+              </button>
 
-        <div className="space-y-2.5 pt-4 border-t border-white/15">
-          <button
-            onClick={() => saveSettingsPayload(settings, "تم إرسال تحديث فوري لجميع أجهزة العملاء ✓")}
-            disabled={savingSettings}
-            className="w-full py-2.5 px-3.5 rounded-2xl bg-[#10B981] hover:opacity-95 text-[#06131F] text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-md"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${savingSettings ? "animate-spin" : ""}`} />
-            <span>مزامنة فورية لكل الأجهزة</span>
-          </button>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={loadData}
-              className="py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/18 border border-white/15 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>تحديث</span>
-            </button>
-            <Link
-              href="/dashboard"
-              className="py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/18 border border-white/15 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-              <span>التطبيق</span>
-            </Link>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Floating Utility Header Bar */}
-        <header
-          className={`sticky top-0 z-20 backdrop-blur-xl px-5 sm:px-8 py-3.5 flex items-center justify-between gap-3 border-b ${
-            isDark
-              ? "bg-[#0B0F14]/85 border-[#1F2937]"
-              : "bg-[#F2F4F8]/85 border-slate-200/80"
-          }`}
-        >
-          <div className="flex items-center gap-3 flex-1 max-w-xl">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className={`lg:hidden p-2.5 rounded-2xl border ${
-                isDark ? "bg-[#121821] border-[#1F2937]" : "bg-white border-slate-200"
-              }`}
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {/* Global Instant User Search with Autocomplete Popover */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-3" />
-              <input
-                value={quickQuery}
-                onFocus={() => setQuickOpen(true)}
-                onBlur={() => setTimeout(() => setQuickOpen(false), 180)}
-                onChange={(e) => {
-                  setQuickQuery(e.target.value);
-                  setQuickOpen(true);
-                }}
-                placeholder="بحث فوري عن عميل بالاسم أو البريد أو MZ-ID..."
-                className={`w-full ps-10 pe-4 py-2.5 rounded-2xl text-xs font-medium ${
-                  isDark
-                    ? "bg-[#121821] border border-[#1F2937] text-white placeholder:text-slate-500"
-                    : "bg-white border border-slate-200/80 text-[#0B1220] placeholder:text-slate-400 shadow-xs"
-                } focus:outline-none focus:border-[#2563EB]`}
-              />
-              {quickOpen && quickMatches.length > 0 && (
+              <div className="relative flex-1">
                 <div
-                  className={`absolute top-12 inset-x-0 z-50 p-2 rounded-2xl border shadow-2xl ${
-                    isDark ? "bg-[#121821] border-[#243244]" : "bg-white border-slate-200"
-                  }`}
+                  className={`h-[44px] rounded-full px-[18px] flex items-center gap-2.5 ${pillSearchCls}`}
                 >
-                  <p className={`px-3 py-1 text-[10px] font-bold ${mutedText}`}>
-                    نتائج سريعة — اضغط لفتح ملف العميل وتعديل باقته
-                  </p>
-                  {quickMatches.map((u) => {
-                    const eff = normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle);
-                    return (
-                      <button
-                        key={u.id}
-                        type="button"
-                        onMouseDown={() => {
-                          setDrawerUser(u);
-                          setDrawerPlan(eff === "free" ? "free" : u.plan_billing_cycle || "lifetime");
-                          setDrawerNote("");
-                          setQuickOpen(false);
-                        }}
-                        className={`w-full px-3 py-2 rounded-xl text-right flex items-center justify-between gap-2 text-xs transition ${
-                          isDark ? "hover:bg-white/5" : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <div>
-                          <p className="font-bold">{u.full_name || "مستخدم"}</p>
-                          <p className={`text-[10px] ${mutedText}`}>
-                            {u.user_code} · {u.email}
-                          </p>
-                        </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            eff === "plus"
-                              ? "bg-[#10B981]/15 text-[#10B981]"
-                              : "bg-slate-500/10 text-slate-500"
+                  <Search className="w-[18px] h-[18px] text-[#2563EB] shrink-0" />
+                  <input
+                    value={globalQuery}
+                    onFocus={() => setGlobalSearchOpen(true)}
+                    onBlur={() => setTimeout(() => setGlobalSearchOpen(false), 180)}
+                    onChange={(e) => {
+                      setGlobalQuery(e.target.value);
+                      setGlobalSearchOpen(true);
+                    }}
+                    placeholder="بحث سريع عن عميل، بريد إلكتروني، أو اشتراك Google Play..."
+                    className="w-full bg-transparent text-[12.5px] placeholder:text-[#6B7280] focus:outline-none"
+                  />
+                </div>
+
+                {globalSearchOpen && globalResults.length > 0 && (
+                  <div
+                    className={`absolute top-[52px] inset-x-0 z-40 rounded-[24px] p-2.5 ${cardCls} border border-[#2563EB]/25`}
+                  >
+                    {globalResults.map((u) => {
+                      const eff = normalizePlan(
+                        u.plan,
+                        u.plan_expires_at,
+                        u.plan_billing_cycle
+                      );
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onMouseDown={() => {
+                            selectClientRow(u);
+                            setTab("users");
+                            setGlobalSearchOpen(false);
+                            setGlobalQuery("");
+                          }}
+                          className={`w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between text-right transition ${
+                            isDark ? "hover:bg-white/5" : "hover:bg-[#F2F4F8]"
                           }`}
                         >
-                          {eff === "plus" ? "PLUS" : "FREE"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`hidden sm:inline-flex px-3 py-1.5 rounded-full text-[11px] font-bold items-center gap-1.5 ${
-                isDark
-                  ? "bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30"
-                  : "bg-[#10B981]/12 text-[#065F46] border border-[#10B981]/25"
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-              Supabase & Play متصل
-            </span>
-
-            {/* Light / Dark Mode Switcher */}
-            <button
-              onClick={toggleAdminTheme}
-              title={isDark ? "التحويل للوضع النهاري" : "التحويل للوضع الليلي"}
-              className={`px-3 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 transition ${
-                isDark
-                  ? "bg-[#121821] border-[#1F2937] text-[#E5C07B] hover:bg-[#17202D]"
-                  : "bg-white border-slate-200/80 text-slate-700 hover:bg-slate-50 shadow-xs"
-              }`}
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-[#2563EB]" />}
-              <span className="hidden md:inline">{isDark ? "نهاري" : "ليلي"}</span>
-            </button>
-
-            <div
-              className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full border ${
-                isDark ? "bg-[#121821] border-[#1F2937]" : "bg-white border-slate-200/80 shadow-xs"
-              }`}
-            >
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#2563EB] to-[#0F2F9C] text-white text-xs font-extrabold flex items-center justify-center">
-                م
+                          <div>
+                            <p className="text-xs font-bold">{u.full_name || "مستخدم"}</p>
+                            <p className={`text-[11px] ${mutedCls}`}>
+                              {u.email} · {u.user_code}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold ${
+                              eff === "plus"
+                                ? "bg-[#E7F8F1] text-[#10B981]"
+                                : `${softRowCls} ${mutedCls}`
+                            }`}
+                          >
+                            {eff === "plus" ? "Plus" : "Free"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <span className="text-xs font-bold hidden sm:inline">Super Admin</span>
             </div>
-          </div>
-        </header>
 
-        <main className="flex-1 p-4 sm:p-7 max-w-6xl w-full mx-auto space-y-6">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={isDark ? "الوضع النهاري" : "الوضع الليلي"}
+                className={`w-[42px] h-[42px] rounded-full flex items-center justify-center transition ${pillSearchCls}`}
+              >
+                {isDark ? (
+                  <Sun className="w-[18px] h-[18px] text-[#E5C07B]" />
+                ) : (
+                  <Moon className="w-[18px] h-[18px] text-[#0B1220]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={fetchPortalData}
+                className={`rounded-full px-4 py-[10px] text-[12px] font-medium flex items-center gap-2 transition ${pillSearchCls}`}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-[#10B981] ${loading ? "animate-spin" : ""}`}
+                />
+                <span className="text-[#10B981] font-semibold">
+                  Supabase متصل · مزامنة فورية ●
+                </span>
+              </button>
+            </div>
+          </header>
+
+          {/* Toast Alerts */}
           {notice && (
-            <div className="p-4 rounded-2xl bg-[#10B981]/15 border border-[#10B981]/35 text-[#10B981] text-xs font-bold flex items-center justify-between gap-2">
+            <div className="rounded-[20px] px-5 py-3.5 bg-[#E7F8F1] border border-[#10B981]/30 text-[#065F46] text-xs font-bold flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
+                <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+                {notice}
               </span>
-              <button onClick={() => setNotice("")}>
+              <button type="button" onClick={() => setNotice("")}>
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
           {error && (
-            <div className="p-4 rounded-2xl bg-rose-500/12 border border-rose-500/35 text-rose-500 text-xs font-bold flex items-center justify-between gap-2">
+            <div className="rounded-[20px] px-5 py-3.5 bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-xs font-bold flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                {error}
               </span>
-              <button onClick={() => setError("")}>
+              <button type="button" onClick={() => setError("")}>
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
 
-          {/* ==================== 1. OVERVIEW ==================== */}
-          {section === "overview" && (
-            <div className="space-y-6">
-              {/* Royal-Blue Kiwe-Style Hero Header */}
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6 sm:p-7 shadow-[0_16px_38px_rgba(37,99,235,0.24)] flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold">
-                    <Sparkles className="w-3.5 h-3.5 text-[#34D399]" />
-                    <span>مركز القيادة والتحكم اللحظي · Mizan AI 2.0</span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold">
-                    الصورة الكاملة، في مكان واحد.
+          {/* ==================== ADMIN 01 & 08: OVERVIEW & AUDIENCE ==================== */}
+          {tab === "overview" && (
+            <div className="space-y-[20px]">
+              {/* Royal-Blue Hero Banner */}
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    الصورة الكاملة لميزان، في مكان واحد ✨
                   </h1>
-                  <p className="text-xs text-blue-100/90">
-                    {new Date().toLocaleDateString("ar-EG", {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })}{" "}
-                    · الدفع في التطبيق تلقائي عبر Google Play مع صلاحية المنح اليدوي الكاملة من هنا.
+                  <p className="text-[13.5px] text-white/85">
+                    متابعة النمو، اشتراكات Google Play التلقائية، المنح الإداري، وديموغرافية الجمهور لحظياً
                   </p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    onClick={() => setSection("payments")}
-                    className="px-4 py-2.5 rounded-2xl bg-white text-[#1238B8] hover:bg-blue-50 text-xs font-extrabold flex items-center gap-2 shadow-md transition"
-                  >
-                    <UserCheck className="w-4 h-4 text-[#2563EB]" />
-                    <span>منح باقة لحساب يدوياً</span>
-                  </button>
-                  <button
-                    onClick={exportUsersCSV}
-                    className="px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold flex items-center gap-2 backdrop-blur-md transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>تصدير العملاء CSV</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={exportAdminReportCSV}
+                  className={`px-[22px] py-[12px] rounded-full text-[13.5px] font-semibold transition ${
+                    isDark
+                      ? "bg-[#0B0F14] text-[#60A5FA] hover:bg-[#121822]"
+                      : "bg-white text-[#2563EB] hover:bg-blue-50"
+                  }`}
+                >
+                  تصدير تقرير الإدارة CSV
+                </button>
               </div>
 
               {/* 4 KPI Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className={`${cardCls} p-5 space-y-2.5`}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-[16px]">
+                <div
+                  onClick={() => setTab("users")}
+                  className={`${cardCls} rounded-[26px] p-[20px] cursor-pointer space-y-2.5 transition hover:-translate-y-0.5`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${mutedText}`}>إجمالي العملاء</span>
-                    <div className="w-10 h-10 rounded-2xl bg-[#2563EB]/12 text-[#2563EB] flex items-center justify-center">
+                    <div className="w-[40px] h-[40px] rounded-[14px] bg-[#E8EFFF] text-[#2563EB] flex items-center justify-center">
                       <Users className="w-5 h-5" />
                     </div>
+                    <span className="text-[11px] font-semibold text-[#2563EB]">
+                      ▲ +{newThisWeek} هذا الأسبوع
+                    </span>
                   </div>
-                  <div className="text-3xl font-extrabold money-val">
-                    {users.length.toLocaleString()}
-                  </div>
-                  <p className="text-[11px] font-bold text-[#10B981]">نشط ومحدث لحظياً</p>
+                  <p className="text-[28px] font-bold tracking-[-0.5px] tabular-nums">
+                    {users.length.toLocaleString()} عميل
+                  </p>
+                  <p className={`text-[12px] ${mutedCls}`}>إجمالي المستخدمين</p>
                 </div>
 
-                <div className={`${cardCls} p-5 space-y-2.5`}>
+                <div
+                  onClick={() => {
+                    setUserFilter("plus");
+                    setTab("users");
+                  }}
+                  className={`${cardCls} rounded-[26px] p-[20px] cursor-pointer space-y-2.5 transition hover:-translate-y-0.5`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${mutedText}`}>مشتركو Plus</span>
-                    <div className="w-10 h-10 rounded-2xl bg-[#10B981]/12 text-[#10B981] flex items-center justify-center">
+                    <div className="w-[40px] h-[40px] rounded-[14px] bg-[#E7F8F1] text-[#10B981] flex items-center justify-center">
                       <Crown className="w-5 h-5" />
                     </div>
+                    <span className="text-[11px] font-semibold text-[#10B981]">
+                      {conversionRate}% معدل التحويل
+                    </span>
                   </div>
-                  <div className="text-3xl font-extrabold money-val">
-                    {plusUsers.length.toLocaleString()}
-                  </div>
-                  <p className="text-[11px] font-bold text-[#10B981]">
-                    نسبة التحويل {conversionRate}%
+                  <p className="text-[28px] font-bold tracking-[-0.5px] tabular-nums">
+                    {plusUsers.length.toLocaleString()} مشترك
                   </p>
+                  <p className={`text-[12px] ${mutedCls}`}>مشتركو Mizan Plus</p>
                 </div>
 
-                <div className={`${cardCls} p-5 space-y-2.5`}>
+                <div
+                  onClick={() => setTab("system")}
+                  className={`${cardCls} rounded-[26px] p-[20px] cursor-pointer space-y-2.5 transition hover:-translate-y-0.5`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${mutedText}`}>تفعيلات Google Play</span>
-                    <div className="w-10 h-10 rounded-2xl bg-[#00875F]/15 text-[#00875F] flex items-center justify-center">
-                      <Smartphone className="w-5 h-5" />
+                    <div className="w-[40px] h-[40px] rounded-[14px] bg-[#FEF6E6] text-[#C9A04E] flex items-center justify-center">
+                      <Coins className="w-5 h-5" />
                     </div>
+                    <span className="text-[11px] font-semibold text-[#C9A04E]">
+                      تقديري شهرياً
+                    </span>
                   </div>
-                  <div className="text-3xl font-extrabold money-val">
-                    {googlePlayActivations.length}
-                  </div>
-                  <p className={`text-[11px] font-semibold ${mutedText}`}>
-                    + {adminGrantActivations.length} منح إداري مباشر
+                  <p className="text-[28px] font-bold tracking-[-0.5px] tabular-nums">
+                    {estimatedMrr.toLocaleString()} ج.م
                   </p>
+                  <p className={`text-[12px] ${mutedCls}`}>إيرادات الشهر (MRR)</p>
                 </div>
 
-                <div className={`${cardCls} p-5 space-y-2.5`}>
+                <div
+                  onClick={() => setTab("billing")}
+                  className={`${cardCls} rounded-[26px] p-[20px] cursor-pointer space-y-2.5 transition hover:-translate-y-0.5`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${mutedText}`}>استهلاك Gemini AI</span>
-                    <div className="w-10 h-10 rounded-2xl bg-[#E5C07B]/20 text-[#D99B26] flex items-center justify-center">
-                      <MessageSquare className="w-5 h-5" />
+                    <div className="w-[40px] h-[40px] rounded-[14px] bg-[#E8EFFF] text-[#2563EB] flex items-center justify-center">
+                      <Bell className="w-5 h-5" />
                     </div>
+                    <span className="text-[11px] font-semibold text-[#10B981]">
+                      مفعّلة تلقائياً 100%
+                    </span>
                   </div>
-                  <div className="text-3xl font-extrabold money-val">
-                    {totalAi.toLocaleString()}
-                  </div>
-                  <p className="text-[11px] font-bold text-[#2563EB]">المستشار + OCR + الصوت</p>
+                  <p className="text-[28px] font-bold tracking-[-0.5px] tabular-nums">
+                    +{playActivationsCount} اشتراك
+                  </p>
+                  <p className={`text-[12px] ${mutedCls}`}>تفعيلات Google Play</p>
                 </div>
               </div>
 
-              {/* Charts Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                {(() => {
-                  const days = Array.from({ length: 7 }).map((_, idx) => {
-                    const d = new Date();
-                    d.setDate(d.getDate() - (6 - idx));
-                    const key = d.toISOString().slice(0, 10);
-                    const cnt = users.filter((u) => (u.created_at || "").slice(0, 10) === key).length;
-                    const letter = ["S", "M", "T", "W", "T", "F", "S"][d.getDay()];
-                    return { letter, count: cnt };
-                  });
-                  const weekSum = days.reduce((s, d) => s + d.count, 0);
-                  const maxD = Math.max(1, ...days.map((d) => d.count));
-                  return (
-                    <div className={`lg:col-span-2 ${cardCls} p-6 space-y-4`}>
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-extrabold">نمو التسجيلات الجديدة</h3>
-                        <span className={`text-xs font-semibold ${mutedText}`}>آخر 7 أيام</span>
-                      </div>
-                      <div className="h-44 flex items-end justify-between gap-3 pt-4" dir="ltr">
-                        {days.map((d, i) => {
+              {/* Middle Row: Growth Chart + Active Plans Breakdown */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px]">
+                {/* New Users Growth Bar Chart */}
+                <div className={`lg:col-span-8 ${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-[19px] font-bold">نمو تسجيل العملاء الجدد</h2>
+                    <span className="text-[12px] font-medium text-[#10B981]">
+                      آخر 8 شهور · تحديث حي من قاعدة البيانات
+                    </span>
+                  </div>
+                  {(() => {
+                    const maxVal = Math.max(1, ...monthlyGrowthBars.map((m) => m.count));
+                    return (
+                      <div className="h-[178px] flex items-end justify-between gap-3 pt-4">
+                        {monthlyGrowthBars.map((m, idx) => {
                           const hPct =
-                            d.count > 0 ? Math.max(18, Math.round((d.count / maxD) * 100)) : 12;
+                            m.count > 0
+                              ? Math.max(22, Math.round((m.count / maxVal) * 100))
+                              : 18;
                           return (
                             <div
-                              key={i}
-                              className="flex-1 flex flex-col items-center gap-2 h-full justify-end"
+                              key={idx}
+                              className="flex-1 flex flex-col items-center justify-end h-full gap-2"
                             >
-                              <span className={`text-[11px] font-bold ${mutedText} money-val`}>
-                                {d.count}
+                              <span className={`text-[11px] font-semibold tabular-nums ${mutedCls}`}>
+                                {m.count}
                               </span>
                               <div
-                                className="w-full rounded-t-xl bg-gradient-to-t from-[#1D4ED8] to-[#60A5FA] transition-all"
+                                className={`w-full max-w-[44px] rounded-[12px] transition-all ${
+                                  m.current
+                                    ? "bg-[#2563EB]"
+                                    : isDark
+                                    ? "bg-[#192436]"
+                                    : "bg-[#E8EFFF]"
+                                }`}
                                 style={{ height: `${hPct}%` }}
                               />
-                              <span className={`text-[11px] font-semibold ${mutedText}`}>
-                                {d.letter}
+                              <span
+                                className={`text-[11.5px] font-medium ${
+                                  m.current ? "text-[#2563EB] font-bold" : mutedCls
+                                }`}
+                              >
+                                {m.label}
                               </span>
                             </div>
                           );
                         })}
                       </div>
-                      <p className={`text-[11px] ${mutedText} text-end`}>
-                        إجمالي التسجيلات آخر أسبوع: <strong>{weekSum}</strong> مستخدم
-                      </p>
-                    </div>
-                  );
-                })()}
-
-                {(() => {
-                  const r = 40;
-                  const circ = 2 * Math.PI * r;
-                  const plusFrac = plusUsers.length / totalCount;
-                  const plusDash = plusFrac * circ;
-                  return (
-                    <div className={`${cardCls} p-6 flex flex-col justify-between space-y-4`}>
-                      <h3 className="text-sm font-extrabold">توزيع الباقات الحالية</h3>
-                      <div className="flex items-center justify-between gap-4 my-auto">
-                        <div className="space-y-3 text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="w-3 h-3 rounded-full bg-[#2563EB]" />
-                            <span className={mutedText}>
-                              Plus · <strong className="money-val">{plusUsers.length}</strong>
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="w-3 h-3 rounded-full bg-slate-300" />
-                            <span className={mutedText}>
-                              Free · <strong className="money-val">{freeCount}</strong>
-                            </span>
-                          </div>
-                        </div>
-                        <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
-                          <svg width="128" height="128" viewBox="0 0 100 100" className="-rotate-90">
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r={r}
-                              fill="none"
-                              stroke={isDark ? "#1F2937" : "#E2E8F0"}
-                              strokeWidth="11"
-                            />
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r={r}
-                              fill="none"
-                              stroke="#2563EB"
-                              strokeWidth="11"
-                              strokeLinecap="round"
-                              strokeDasharray={`${plusDash} ${circ}`}
-                            />
-                          </svg>
-                          <div className="absolute text-center">
-                            <div className="text-lg font-extrabold money-val">{users.length}</div>
-                            <div className={`text-[10px] ${mutedText}`}>مستخدم</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Latest Subscriptions & Grants Feed */}
-              <div className={`${cardCls} p-6 space-y-4`}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-extrabold">آخر تفعيلات الاشتراكات (Google Play والمنح اليدوي)</h3>
-                    <p className={`text-[11px] ${mutedText}`}>
-                      توثيق فوري لكل اشتراك تم عبر متجر جوجل بلاي أو تم منحه يدوياً من الإدارة.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSection("payments")}
-                    className="text-xs font-extrabold text-[#2563EB] hover:underline"
-                  >
-                    إدارة الباقات والمنح اليدوي ←
-                  </button>
+                    );
+                  })()}
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-right">
-                    <thead className={tableHeadCls}>
-                      <tr>
-                        <th className="py-3 px-4 font-bold">العميل</th>
-                        <th className="py-3 px-4 font-bold">مصدر التفعيل</th>
-                        <th className="py-3 px-4 font-bold">الدورة / المبلغ</th>
-                        <th className="py-3 px-4 font-bold">الحالة</th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${tableDivideCls}`}>
-                      {payments.slice(0, 5).map((p) => {
-                        const isPlay = String(p.method || "").toLowerCase().includes("google play");
-                        const isAdminGrant =
-                          String(p.method || "").includes("إداري") ||
-                          String(p.method || "").toLowerCase().includes("admin");
-                        return (
-                          <tr key={p.id}>
-                            <td className="py-3.5 px-4 font-bold">{p.user_email}</td>
-                            <td className="py-3.5 px-4">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                                  isPlay
-                                    ? "bg-[#00875F]/15 text-[#00875F]"
-                                    : isAdminGrant
-                                    ? "bg-[#2563EB]/15 text-[#2563EB]"
-                                    : "bg-slate-500/10 text-slate-500"
-                                }`}
-                              >
-                                {isPlay
-                                  ? "تلقائي · Google Play"
-                                  : isAdminGrant
-                                  ? "منح إداري محمي"
-                                  : p.method}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 font-semibold money-val">
-                              {p.billing_cycle || "plus"} · {Number(p.amount) > 0 ? `${p.amount} EGP` : "مجاني / إداري"}
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                  p.status === "pending"
-                                    ? "bg-amber-500/15 text-amber-600"
-                                    : p.status === "approved"
-                                    ? "bg-[#10B981]/15 text-[#10B981]"
-                                    : "bg-rose-500/15 text-rose-500"
-                                }`}
-                              >
-                                {p.status === "pending"
-                                  ? "قيد المراجعة"
-                                  : p.status === "approved"
-                                  ? "مفعّل ✓"
-                                  : "مرفوض"}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {payments.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className={`py-6 text-center ${mutedText}`}>
-                            لا توجد سجلات تفعيل بعد.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
 
-              {/* Emergency Controls Footer */}
-              <div className={`${cardCls} p-5 flex flex-wrap items-center justify-between gap-3`}>
-                <div>
-                  <p className="text-xs font-extrabold">بروتوكول الطوارئ والأمان</p>
-                  <p className={`text-[11px] ${mutedText}`}>
-                    جميع إجراءات الطوارئ تتطلب تأكيداً مزدوجاً وكتابة السبب في سجل العمليات (Audit Log).
-                  </p>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={() => {
-                      setEmergencyReason("يتوفر تحديث مهم للتطبيق عبر Google Play");
-                      setEmergencyModal("force_update");
-                    }}
-                    className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition ${
-                      settings.force_update_enabled
-                        ? "bg-amber-500/15 border-amber-500/40 text-amber-600"
-                        : subBoxCls
-                    }`}
-                  >
-                    {settings.force_update_enabled ? "إيقاف التحديث الإجباري" : "تفعيل التحديث الإجباري"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEmergencyReason(settings.maintenance_message || "تحديث خدمات التطبيق");
-                      setEmergencyModal("maintenance");
-                    }}
-                    className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition ${
-                      settings.maintenance_mode
-                        ? "bg-rose-500/15 border-rose-500/40 text-rose-500"
-                        : subBoxCls
-                    }`}
-                  >
-                    {settings.maintenance_mode ? "إيقاف وضع الصيانة" : "وضع الصيانة الشامل"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ==================== 2. FEATURE FLAGS ==================== */}
-          {section === "features" && (
-            <div className="space-y-6">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-extrabold">كل ميزة، تحت السيطرة الفورية.</h1>
-                  <p className="text-xs text-blue-100 mt-1">
-                    فعّل أو أوقف أي ميزة في تطبيق الموبايل لحظياً عبر Supabase Realtime بدون انتظار تحديث متجر بلاي.
-                  </p>
-                </div>
-                <button
-                  disabled={savingSettings}
-                  onClick={() => saveSettingsPayload(settings, "تم حفظ حالة الميزات وتطبيقها فوراً ✓")}
-                  className="px-5 py-3 rounded-2xl bg-[#10B981] text-[#06131F] text-xs font-extrabold hover:opacity-95 shadow-md transition"
-                >
-                  {savingSettings ? "جارٍ الحفظ..." : "حفظ وتطبيق فوري ✓"}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[
-                  { key: "ai_advisor", title: "المستشار المالي الذكي AI", icon: IconAdvisor },
-                  { key: "voice_entry", title: "الإدخال الصوتي الفوري", icon: Mic },
-                  { key: "receipt_ocr", title: "مسح الفواتير بالكاميرا OCR", icon: IconScanAI },
-                  { key: "live_rates", title: "نبض السوق (ذهب وعملات)", icon: IconBars },
-                  { key: "wallets", title: "المحافظ والتحويل الداخلي", icon: Wallet },
-                  { key: "debts_split", title: "الديون وتقسيم الفاتورة", icon: Users },
-                  { key: "obligations", title: "الأقساط والاشتراكات الذكية", icon: Calendar },
-                  { key: "savings_zakat", title: "محفظة الأصول والزكاة", icon: IconGoldBar },
-                  { key: "tools_gameya", title: "الجمعيات ومواعيد القبض", icon: Users },
-                  { key: "challenges", title: "تحدي أيام بدون صرف", icon: CheckCircle2 },
-                  { key: "travel_budgets", title: "التحليلات والتقويم الحراري", icon: Plane },
-                  { key: "simulator", title: "محاكي القرارات المالية", icon: IconBars },
-                  { key: "referrals", title: "نظام الدعوات والمكافآت", icon: Tag },
-                ].map((feat) => {
-                  const Icon = feat.icon;
-                  const flags = settings.feature_flags || {};
-                  const enabled = flags[feat.key] !== false;
-                  return (
-                    <div
-                      key={feat.key}
-                      className={`${cardCls} p-5 flex items-start justify-between gap-3`}
-                    >
-                      <div className="space-y-3">
-                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#2563EB]/15 to-[#10B981]/10 flex items-center justify-center">
-                          <Icon className="w-5 h-5 text-[#2563EB]" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-extrabold">{feat.title}</h3>
-                          <span
-                            className={`inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              enabled
-                                ? "bg-[#10B981]/15 text-[#10B981]"
-                                : "bg-slate-500/15 text-slate-500"
-                            }`}
-                          >
-                            {enabled ? "مفعّلة في التطبيق" : "متوقفة مؤقتاً"}
+                {/* Active Plan Distribution */}
+                <div className={`lg:col-span-4 ${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                  <h2 className="text-[19px] font-bold">توزيع الباقات النشطة</h2>
+                  {[
+                    {
+                      label: "باقة Free المجانية",
+                      count: freeUsersCount,
+                      color: "bg-[#2563EB]",
+                    },
+                    {
+                      label: "Plus سنوي (الأكثر طلباً)",
+                      count: yearlyCount,
+                      color: "bg-[#10B981]",
+                    },
+                    {
+                      label: "Plus شهري",
+                      count: monthlyCount,
+                      color: "bg-[#D9A441]",
+                    },
+                    {
+                      label: "Plus مدى الحياة VIP",
+                      count: lifetimeCount,
+                      color: "bg-[#E05252]",
+                    },
+                  ].map((row) => {
+                    const total = Math.max(1, users.length);
+                    const pct =
+                      row.count > 0
+                        ? Math.max(8, Math.round((row.count / total) * 100))
+                        : 0;
+                    return (
+                      <div key={row.label} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className={mutedCls}>{row.label}</span>
+                          <span className="font-semibold tabular-nums">
+                            {row.count.toLocaleString()} عميل
                           </span>
                         </div>
+                        <div className={`h-[8px] rounded-full overflow-hidden ${softRowCls}`}>
+                          <div
+                            className={`h-full rounded-full ${row.color}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <ToggleSwitch
-                        isDark={isDark}
-                        checked={enabled}
-                        onChange={() =>
-                          setSettings({
-                            ...settings,
-                            feature_flags: { ...flags, [feat.key]: !enabled },
-                          })
-                        }
-                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Bottom Row: 3 Audience & Feature Usage Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
+                <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3`}>
+                  <h3 className="text-[16px] font-bold">توزيع الجمهور حسب البلد</h3>
+                  {(audienceStats.topCountries.length > 0
+                    ? audienceStats.topCountries
+                    : [{ name: "مصر", pct: 100 }]
+                  ).map((c) => (
+                    <div
+                      key={c.name}
+                      className={`${softRowCls} rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[12.5px]`}
+                    >
+                      <span className="font-semibold">{c.name}</span>
+                      <span className="font-bold text-[#2563EB] tabular-nums">{c.pct}%</span>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+
+                <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3`}>
+                  <h3 className="text-[16px] font-bold">الفئات العمرية الأكثر نشاطاً</h3>
+                  {audienceStats.ages.map((a) => (
+                    <div
+                      key={a.label}
+                      className={`${softRowCls} rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[12.5px]`}
+                    >
+                      <span className="font-semibold">{a.label}</span>
+                      <span className="font-bold text-[#2563EB] tabular-nums">{a.pct}%</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3`}>
+                  <h3 className="text-[16px] font-bold">مؤشرات الاستخدام والذكاء AI</h3>
+                  <div
+                    className={`${softRowCls} rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[12.5px]`}
+                  >
+                    <span className="font-semibold">طلبات المستشار ومسح الفواتير AI</span>
+                    <span className="font-bold text-[#2563EB] tabular-nums">
+                      {audienceStats.totalAiCalls.toLocaleString()}
+                    </span>
+                  </div>
+                  <div
+                    className={`${softRowCls} rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[12.5px]`}
+                  >
+                    <span className="font-semibold">أكواد التفعيل النشطة</span>
+                    <span className="font-bold text-[#10B981] tabular-nums">
+                      {promos.length}
+                    </span>
+                  </div>
+                  <div
+                    className={`${softRowCls} rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[12.5px]`}
+                  >
+                    <span className="font-semibold">إشعارات وبانرات الإدارة</span>
+                    <span className="font-bold text-[#2563EB] tabular-nums">
+                      {notifications.length}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
-          {/* ==================== 3. USERS & SUBSCRIPTIONS ==================== */}
-          {section === "users" && (
-            <div className="space-y-5">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-extrabold">العملاء والحسابات ({users.length})</h1>
-                  <p className="text-xs text-blue-100 mt-1">
-                    اضغط على أي حساب لفتح درج الإدارة وتحويل باقته لأي فئة (Free / شهري / سنوي / VIP) بدون متجر بلاي.
+          {/* ==================== ADMIN 02: USERS & CLIENT DETAILS ==================== */}
+          {tab === "users" && (
+            <div className="space-y-[20px]">
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    إدارة العملاء والاشتراكات
+                  </h1>
+                  <p className="text-[13.5px] text-white/85">
+                    تحويل أي حساب لأي باقة (Free / شهري / سنوي / VIP مدى الحياة) فوراً من الإدارة بدون اشتراك متجر بلاي
                   </p>
                 </div>
                 <button
-                  onClick={exportUsersCSV}
-                  className="px-4 py-2.5 rounded-2xl bg-white text-[#1238B8] text-xs font-extrabold flex items-center gap-2 shadow-md"
+                  type="button"
+                  onClick={() => setTab("billing")}
+                  className="px-[22px] py-[12px] rounded-full bg-white text-[#2563EB] text-[13.5px] font-semibold hover:bg-blue-50 transition"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>تحميل قاعدة العملاء CSV</span>
+                  + منح اشتراك Plus يدوي
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-3.5" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="ابحث بالاسم أو البريد أو User ID..."
-                    className={`w-full ps-10 pe-4 py-3 rounded-2xl text-xs font-medium ${inputCls}`}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  {[
-                    { id: "all", label: "كل العملاء" },
-                    { id: "plus", label: "مشتركو Plus" },
-                    { id: "blocked", label: "موقوفون" },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setFilterPlan(f.id as any)}
-                      className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition ${
-                        filterPlan === f.id
-                          ? "bg-[#2563EB] border-[#2563EB] text-white shadow-sm"
-                          : subBoxCls
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px] items-start">
+                {/* Master List (Right in RTL) */}
+                <div className={`lg:col-span-7 ${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {[
+                        { id: "all", label: `كل العملاء (${users.length})` },
+                        { id: "plus", label: `Plus (${plusUsers.length})` },
+                        { id: "free", label: `Free (${freeUsersCount})` },
+                        { id: "blocked", label: `موقوف (${blockedUsers.length})` },
+                      ].map((f) => {
+                        const active = userFilter === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setUserFilter(f.id as any)}
+                            className={`px-4 py-2 rounded-full text-[12px] font-semibold transition ${
+                              active
+                                ? isDark
+                                  ? "bg-[#2563EB] text-white"
+                                  : "bg-[#0B1220] text-white"
+                                : `${softRowCls} ${mutedCls}`
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-              <div className={`${cardCls} overflow-x-auto`}>
-                <table className="w-full text-xs text-right">
-                  <thead className={tableHeadCls}>
-                    <tr>
-                      <th className="py-3.5 px-4 font-bold">العميل</th>
-                      <th className="py-3.5 px-4 font-bold">User ID</th>
-                      <th className="py-3.5 px-4 font-bold">الباقة والمصدر</th>
-                      <th className="py-3.5 px-4 font-bold">البلد</th>
-                      <th className="py-3.5 px-4 font-bold">الحالة</th>
-                      <th className="py-3.5 px-4 font-bold">إدارة سريعة</th>
-                    </tr>
-                  </thead>
-                  <tbody className={`divide-y ${tableDivideCls}`}>
+                    <input
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      placeholder="فلترة بالاسم أو البريد..."
+                      className={`${softRowCls} px-3.5 py-2 rounded-full text-xs focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                    />
+                  </div>
+
+                  <div className="space-y-2.5 max-h-[600px] overflow-y-auto pe-1">
                     {filteredUsers.map((u) => {
-                      const effPlan = normalizePlan(u.plan, u.plan_expires_at, u.plan_billing_cycle);
+                      const eff = normalizePlan(
+                        u.plan,
+                        u.plan_expires_at,
+                        u.plan_billing_cycle
+                      );
+                      const isSelected = selectedUser?.id === u.id;
                       const isBlocked =
                         u.account_status === "banned" || u.account_status === "suspended";
-                      const src = u.plan_source || "";
+                      const cycleLabel =
+                        eff === "free"
+                          ? "Free"
+                          : u.plan_billing_cycle === "yearly"
+                          ? "Plus سنوي"
+                          : u.plan_billing_cycle === "monthly"
+                          ? "Plus شهري"
+                          : "Plus مدى الحياة";
+
                       return (
-                        <tr
+                        <button
                           key={u.id}
-                          className={isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50/70"}
+                          type="button"
+                          onClick={() => selectClientRow(u)}
+                          className={`w-full rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-3 text-right transition ${
+                            isSelected
+                              ? isDark
+                                ? "bg-[#17284E] border-[1.5px] border-[#3B82F6]"
+                                : "bg-[#E8EFFF] border-[1.5px] border-[#2563EB]"
+                              : `${softRowCls} border border-transparent hover:border-[#2563EB]/30`
+                          }`}
                         >
-                          <td className="py-3.5 px-4">
-                            <p className="font-extrabold">{u.full_name || "مستخدم"}</p>
-                            <p className={`text-[11px] ${mutedText}`}>{u.email}</p>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-[11px] font-bold text-[#2563EB]">
-                            {u.user_code || "MZ-NEW"}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                                  effPlan === "plus"
-                                    ? "bg-[#10B981]/15 text-[#10B981]"
-                                    : "bg-slate-500/10 text-slate-500"
-                                }`}
-                              >
-                                {effPlan === "plus"
-                                  ? `Plus ${
-                                      u.plan_billing_cycle === "yearly"
-                                        ? "سنوي"
-                                        : u.plan_billing_cycle === "monthly"
-                                        ? "شهري"
-                                        : "مدى الحياة"
-                                    }`
-                                  : "Free"}
-                              </span>
-                              {effPlan === "plus" && (
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                                    src === "google_play"
-                                      ? "bg-[#00875F]/15 text-[#00875F]"
-                                      : "bg-[#2563EB]/15 text-[#2563EB]"
-                                  }`}
-                                >
-                                  {src === "google_play" ? "Google Play" : "منح إداري"}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className={`py-3.5 px-4 ${mutedText}`}>{u.country || "—"}</td>
-                          <td className="py-3.5 px-4">
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-bold truncate">
+                              {u.full_name || "مستخدم ميزان"}
+                            </p>
+                            <p className={`text-[12px] ${mutedCls} truncate`}>
+                              {u.email} · <span className="font-mono">{u.user_code}</span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
                             <span
-                              className={
-                                isBlocked
-                                  ? "text-rose-500 font-extrabold"
-                                  : "text-[#10B981] font-bold"
-                              }
+                              className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+                                eff === "plus"
+                                  ? "bg-white text-[#2563EB] shadow-2xs"
+                                  : "bg-white/70 text-[#6B7280]"
+                              }`}
                             >
-                              {u.account_status === "banned"
-                                ? "محظور"
-                                : u.account_status === "suspended"
-                                ? "موقوف مؤقتاً"
-                                : "نشط"}
+                              {cycleLabel}
                             </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <button
-                              onClick={() => {
-                                setDrawerUser(u);
-                                setDrawerPlan(
-                                  effPlan === "free" ? "free" : u.plan_billing_cycle || "lifetime"
-                                );
-                                setDrawerNote("");
-                              }}
-                              className="px-3 py-1.5 rounded-xl bg-[#2563EB]/12 text-[#2563EB] hover:bg-[#2563EB] hover:text-white text-xs font-extrabold transition"
+                            <span
+                              className={`text-[11.5px] font-bold ${
+                                isBlocked ? "text-[#D94E4E]" : "text-[#10B981]"
+                              }`}
                             >
-                              تحويل الباقة · إدارة
-                            </button>
-                          </td>
-                        </tr>
+                              {isBlocked ? "موقوف" : "نشط"}
+                            </span>
+                          </div>
+                        </button>
                       );
                     })}
-                  </tbody>
-                </table>
+
+                    {filteredUsers.length === 0 && (
+                      <p className={`py-10 text-center text-xs ${mutedCls}`}>
+                        لا يوجد عملاء مطابقون للبحث الحالي.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Selected Client Details Panel (Left in RTL — Matches Admin 02) */}
+                <div
+                  className={`lg:col-span-5 ${cardCls} rounded-[28px] border-[1.5px] border-[#2563EB] p-[22px] space-y-4 sticky top-[28px]`}
+                >
+                  {selectedUser ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[18px] font-bold">تفاصيل العميل المحدد</h2>
+                        <span
+                          className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+                            selectedUser.account_status === "banned" ||
+                            selectedUser.account_status === "suspended"
+                              ? "bg-[#FFF1F2] text-[#BE123C]"
+                              : "bg-[#E7F8F1] text-[#10B981]"
+                          }`}
+                        >
+                          {selectedUser.account_status === "banned"
+                            ? "محظور ●"
+                            : selectedUser.account_status === "suspended"
+                            ? "موقوف مؤقتاً ●"
+                            : "حساب نشط ●"}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="text-[14px] font-bold">
+                          {selectedUser.full_name || "مستخدم"} · {selectedUser.email}
+                        </p>
+                        <p className={`text-[11.5px] ${mutedCls} mt-0.5`}>
+                          الكود: <span className="font-mono">{selectedUser.user_code}</span> · تاريخ الانضمام:{" "}
+                          {selectedUser.created_at
+                            ? new Date(selectedUser.created_at).toLocaleDateString("ar-EG")
+                            : "—"}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className={`block text-[11.5px] ${mutedCls}`}>
+                          الباقة الحالية ومصدرها
+                        </label>
+                        <div className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[12.5px] font-semibold`}>
+                          {normalizePlan(
+                            selectedUser.plan,
+                            selectedUser.plan_expires_at,
+                            selectedUser.plan_billing_cycle
+                          ) === "plus"
+                            ? `Plus (${selectedUser.plan_billing_cycle || "lifetime"}) · ${
+                                selectedUser.plan_source === "google_play"
+                                  ? "اشتراك Google Play تلقائي"
+                                  : "منح إداري محمي"
+                              }`
+                            : "Free مجاني → جاهز للتحويل الإداري الفوري بدون دفع"}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className={`block text-[11.5px] ${mutedCls}`}>
+                          تغيير الباقة إلى
+                        </label>
+                        <select
+                          value={selectedTargetPlan}
+                          onChange={(e) => setSelectedTargetPlan(e.target.value as any)}
+                          className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                        >
+                          <option value="yearly">Plus سنوي (365 يوم)</option>
+                          <option value="monthly">Plus شهري (30 يوم)</option>
+                          <option value="lifetime">Plus مدى الحياة (VIP)</option>
+                          <option value="free">إرجاع إلى باقة Free المجانية</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className={`block text-[11.5px] ${mutedCls}`}>
+                          ملاحظة إدارية (تُحفظ في سجل الأمان)
+                        </label>
+                        <input
+                          value={selectedAdminNote}
+                          onChange={(e) => setSelectedAdminNote(e.target.value)}
+                          placeholder="منح إداري مباشر — بدون اشتراك متجر بلاي"
+                          className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={updatingUser}
+                        onClick={applyPlanToSelectedClient}
+                        className="w-full py-3.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13.5px] font-semibold shadow-[0_8px_20px_rgba(37,99,235,0.28)] transition disabled:opacity-60"
+                      >
+                        {updatingUser
+                          ? "جارٍ التحويل..."
+                          : "تحويل الباقة فوراً (منح إداري مجاني) ✓"}
+                      </button>
+
+                      <div className="grid grid-cols-2 gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextStatus =
+                              selectedUser.account_status === "suspended"
+                                ? "active"
+                                : "suspended";
+                            await fetch("/api/admin/subscriptions", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "moderate_user",
+                                userId: selectedUser.id,
+                                accountStatus: nextStatus,
+                                suspendDays: 7,
+                                banReason: selectedAdminNote || "مراجعة الحساب",
+                              }),
+                            });
+                            setNotice(
+                              nextStatus === "active"
+                                ? "تم فك الإيقاف عن الحساب ✓"
+                                : "تم إيقاف الحساب مؤقتاً ✓"
+                            );
+                            fetchPortalData();
+                          }}
+                          className="py-2.5 rounded-full bg-[#FDECEC] text-[#C8433E] text-[12px] font-bold hover:opacity-90 transition"
+                        >
+                          {selectedUser.account_status === "suspended"
+                            ? "فك الإيقاف"
+                            : "إيقاف مؤقت"}
+                        </button>
+
+                        {selectedUser.role !== "admin" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSafetyReason("طلب رسمي أو مخالفة شروط الاستخدام");
+                              setDeleteConfirmWord("");
+                              setSafetyModal({
+                                kind: "delete_user",
+                                targetUser: selectedUser,
+                              });
+                            }}
+                            className="py-2.5 rounded-full bg-[#D94E4E] text-white text-[12px] font-bold hover:opacity-95 transition"
+                          >
+                            حذف الحساب نهائياً
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className={`py-10 text-center text-xs ${mutedCls}`}>
+                      اختر أي عميل من القائمة لعرض تفاصيله وتعديل باقته.
+                    </p>
+                  )}
+                </div>
               </div>
-              <p className={`text-[11px] ${mutedText}`}>
-                عرض {filteredUsers.length} من أصل {users.length} عميل
-              </p>
             </div>
           )}
 
-          {/* ==================== 4. GOOGLE PLAY AUTO-BILLING + DIRECT ADMIN PLAN GRANT ==================== */}
-          {section === "payments" && !reviewPayment && (
-            <div className="space-y-6">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold">
-                  <Smartphone className="w-3.5 h-3.5 text-[#34D399]" />
-                  <span>Google Play Billing التلقائي + المنح الإداري المحمي</span>
+          {/* ==================== ADMIN 03: PLAY BILLING & DIRECT ADMIN GRANTS ==================== */}
+          {tab === "billing" && (
+            <div className="space-y-[20px]">
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    اشتراكات Google Play التلقائية والمنح اليدوي
+                  </h1>
+                  <p className="text-[13.5px] text-white/85">
+                    الدفع من التطبيق يتم تلقائياً عبر Google Play، مع صلاحية الإدارة لتحويل أي حساب لأي باقة مجاناً
+                  </p>
                 </div>
-                <h1 className="text-2xl font-extrabold">
-                  اشتراكات التطبيق تلقائية عبر متجر بلاي — والتحويل اليدوي متاح لك بالكامل.
-                </h1>
-                <p className="text-xs text-blue-100">
-                  أي عميل يشترك داخل التطبيق يتم تفعيله تلقائياً عبر Google Play، ويمكنك من هنا تحويل أي حساب لأي باقة مجاناً أو يدوياً مع حمايته من الإلغاء التلقائي.
-                </p>
+                <span className="px-[20px] py-[11px] rounded-full bg-white text-[#2563EB] text-[13px] font-semibold">
+                  تفعيل فوري بدون إيصالات يدوية ✓
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* Direct Admin Plan Grant Form */}
-                <form
-                  onSubmit={handleDirectAdminGrant}
-                  className={`lg:col-span-7 ${cardCls} p-6 space-y-4`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-2xl bg-[#2563EB]/12 text-[#2563EB] flex items-center justify-center">
-                        <UserCheck className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-extrabold">
-                          منح أو تحويل باقة أي حساب يدوياً (بدون متجر بلاي)
-                        </h3>
-                        <p className={`text-[11px] ${mutedText}`}>
-                          يتم وسم الباقة كـ «منح إداري محمي» حتى لا تتأثر بمزامنة Google Play على هاتف العميل.
-                        </p>
-                      </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px] items-start">
+                {/* Subscription Log Feed (Right in RTL — Matches Admin 03) */}
+                <div className={`lg:col-span-7 ${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-[17px] font-bold">
+                      سجل الاشتراكات (Google Play + المنح اليدوي)
+                    </h2>
+                    <span className="text-[12px] font-semibold text-[#10B981]">
+                      لا يتطلب أي مراجعة يدوية ✓
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: "all", label: `الكل (${payments.length})` },
+                      { id: "google_play", label: `تلقائي · Google Play (${playActivationsCount})` },
+                      { id: "admin", label: "منح يدوي من الإدارة" },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setBillingFilter(f.id as any)}
+                        className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold transition ${
+                          billingFilter === f.id
+                            ? "bg-[#2563EB] text-white"
+                            : `${softRowCls} ${mutedCls}`
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3 max-h-[560px] overflow-y-auto pe-1">
+                    {filteredBillingRecords.map((rec) => {
+                      const isPlay = String(rec.method || "")
+                        .toLowerCase()
+                        .includes("google play");
+                      return (
+                        <div
+                          key={rec.id}
+                          className={`rounded-[20px] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                            isPlay ? softRowCls : brandSoftRowCls
+                          }`}
+                        >
+                          <div className="space-y-0.5">
+                            <p className="text-[13.5px] font-bold">
+                              {rec.user_email} ·{" "}
+                              {rec.billing_cycle === "yearly"
+                                ? "Plus سنوي"
+                                : rec.billing_cycle === "monthly"
+                                ? "Plus شهري"
+                                : rec.billing_cycle === "free"
+                                ? "تحويل إلى Free"
+                                : "Plus مدى الحياة VIP"}
+                              {Number(rec.amount) > 0 ? ` · ${rec.amount} ج.م` : ""}
+                            </p>
+                            <p className={`text-[11.5px] ${mutedCls}`}>
+                              {rec.reference_number || rec.product_id || rec.method} ·{" "}
+                              {rec.created_at
+                                ? new Date(rec.created_at).toLocaleDateString("ar-EG")
+                                : ""}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+                              isPlay
+                                ? "bg-[#E7F8F1] text-[#10B981]"
+                                : "bg-white text-[#2563EB]"
+                            }`}
+                          >
+                            {isPlay ? "تلقائي · Google Play" : "منح يدوي من الإدارة"}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {filteredBillingRecords.length === 0 && (
+                      <p className={`py-10 text-center text-xs ${mutedCls}`}>
+                        لا توجد عمليات اشتراك مسجلة بعد.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Left Column: Direct Admin Grant Card + Google Play API Status + Gift Promos */}
+                <div className="lg:col-span-5 space-y-[16px]">
+                  <form
+                    onSubmit={handleDirectGrantForm}
+                    className={`${cardCls} rounded-[28px] border-[1.5px] border-[#2563EB] p-[20px] space-y-3.5`}
+                  >
+                    <h3 className="text-[16px] font-bold text-[#2563EB]">
+                      منح أو تغيير باقة حساب يدوياً (بدون متجر بلاي)
+                    </h3>
+                    <p className={`text-[12px] leading-relaxed ${mutedCls}`}>
+                      يتيح للإدارة ترقية أي مستخدم أو إهدائه أي باقة مباشرة بدون الحاجة لاشتراك أو دفع داخل التطبيق:
+                    </p>
+
+                    <div className="space-y-1">
+                      <label className={`block text-[11px] font-medium ${mutedCls}`}>
+                        البريد الإلكتروني أو كود الحساب (MZ-XXXXX)
+                      </label>
+                      <input
+                        list="mizan-portal-users"
+                        value={grantIdentity}
+                        onChange={(e) => setGrantIdentity(e.target.value)}
+                        placeholder="karim.t@outlook.com أو MZ-10420"
+                        className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[12.5px] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                      />
+                      <datalist id="mizan-portal-users">
+                        {users.slice(0, 200).map((u) => (
+                          <option key={u.id} value={u.email}>
+                            {u.full_name} ({u.user_code})
+                          </option>
+                        ))}
+                      </datalist>
                     </div>
-                  </div>
 
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>
-                      البريد الإلكتروني للعميل أو الكود (MZ-XXXXX)
-                    </label>
-                    <input
-                      list="mizan-admin-users-list"
-                      value={grantIdentifier}
-                      onChange={(e) => setGrantIdentifier(e.target.value)}
-                      placeholder="مثال: omar@example.com أو MZ-10492"
-                      className={`w-full px-4 py-3 rounded-2xl text-xs font-semibold ${inputCls}`}
-                    />
-                    <datalist id="mizan-admin-users-list">
-                      {users.slice(0, 150).map((u) => (
-                        <option key={u.id} value={u.email}>
-                          {u.full_name} ({u.user_code})
-                        </option>
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>
-                        الباقة الجديدة المطلوبة
+                    <div className="space-y-1">
+                      <label className={`block text-[11px] font-medium ${mutedCls}`}>
+                        تحويل الباقة إلى
                       </label>
                       <select
-                        value={grantCycle}
-                        onChange={(e) => setGrantCycle(e.target.value as any)}
-                        className={`w-full px-3.5 py-3 rounded-2xl text-xs font-extrabold ${inputCls}`}
+                        value={grantPlan}
+                        onChange={(e) => setGrantPlan(e.target.value as any)}
+                        className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[12.5px] font-bold focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
                       >
-                        <option value="yearly">Plus سنوي (365 يوم)</option>
-                        <option value="monthly">Plus شهري (30 يوم)</option>
-                        <option value="lifetime">Plus مدى الحياة VIP</option>
-                        <option value="free">إرجاع إلى الباقة المجانية (Free)</option>
+                        <option value="yearly">Plus سنوي · 365 يوم (مجاناً)</option>
+                        <option value="lifetime">Plus مدى الحياة VIP (مجاناً)</option>
+                        <option value="monthly">Plus شهري · 30 يوم (مجاناً)</option>
+                        <option value="free">إلغاء الترقية وإرجاع الحساب إلى Free</option>
                       </select>
                     </div>
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>
-                        ملاحظة إدارية (تُحفظ في السجل)
+
+                    <div className="space-y-1">
+                      <label className={`block text-[11px] font-medium ${mutedCls}`}>
+                        المدة / الصلاحية والملاحظة
                       </label>
                       <input
                         value={grantNote}
                         onChange={(e) => setGrantNote(e.target.value)}
-                        placeholder="مثال: عميل VIP / تفعيل مباشر"
-                        className={`w-full px-3.5 py-3 rounded-2xl text-xs ${inputCls}`}
+                        className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-[12px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
                       />
                     </div>
-                  </div>
 
-                  <button
-                    type="submit"
-                    disabled={grantBusy}
-                    className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold shadow-[0_8px_20px_rgba(37,99,235,0.3)] transition disabled:opacity-50"
-                  >
-                    {grantBusy ? "جارٍ التنفيذ..." : "تحويل وتفعيل الباقة فوراً ✓"}
-                  </button>
-                </form>
+                    <button
+                      type="submit"
+                      disabled={grantBusy}
+                      className="w-full py-[13px] rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13.5px] font-semibold shadow-md transition disabled:opacity-60"
+                    >
+                      {grantBusy
+                        ? "جارٍ التفعيل..."
+                        : "تفعيل الباقة للحساب فوراً (منح إداري) ✓"}
+                    </button>
+                  </form>
 
-                {/* Google Play Billing SKUs Status Card */}
-                <div className={`lg:col-span-5 ${cardCls} p-6 space-y-4 flex flex-col justify-between`}>
-                  <div className="space-y-3">
+                  {/* Google Play Billing API Card */}
+                  <div className={`${cardCls} rounded-[26px] p-[18px] space-y-2.5`}>
                     <div className="flex items-center justify-between">
-                      <span className="px-3 py-1 rounded-full bg-[#00875F]/15 text-[#00875F] text-[11px] font-extrabold">
-                        Google Play Billing · نشط
+                      <h3 className="text-[15px] font-bold">ربط Google Play Billing API</h3>
+                      <span className="text-[11px] font-semibold text-[#10B981]">
+                        متصل وتلقائي ●
                       </span>
-                      <ShieldCheck className="w-5 h-5 text-[#00875F]" />
                     </div>
-                    <h3 className="text-sm font-extrabold">معرّفات باقات متجر جوجل بلاي</h3>
-                    <p className={`text-[11px] leading-relaxed ${mutedText}`}>
-                      يتصل تطبيق فلاتر تلقائياً بمتجر Google Play عبر هذه المعرّفات ويفعّل الاشتراك فور إتمام الدفع:
-                    </p>
-
-                    <div className="space-y-2 text-xs">
-                      {[
-                        {
-                          sku: "mizan_plus_monthly",
-                          label: "اشتراك شهري",
-                          price: `${settings.plus_monthly_price} EGP`,
-                        },
-                        {
-                          sku: "mizan_plus_yearly",
-                          label: "اشتراك سنوي",
-                          price: `${settings.plus_yearly_price} EGP`,
-                        },
-                        {
-                          sku: "mizan_plus_lifetime",
-                          label: "مدى الحياة VIP",
-                          price: `${settings.plus_lifetime_price} EGP`,
-                        },
-                      ].map((item) => (
-                        <div
-                          key={item.sku}
-                          className={`${subBoxCls} px-3.5 py-2.5 flex items-center justify-between`}
-                        >
-                          <div>
-                            <p className="font-bold">{item.label}</p>
-                            <p className={`text-[10px] font-mono ${mutedText}`}>{item.sku}</p>
-                          </div>
-                          <span className="font-extrabold text-[#00875F] money-val">
-                            {item.price}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <p className={`text-[10px] ${mutedText}`}>
-                    مسار التحقق الفوري: <code className="font-mono">/api/payments/google-play/verify</code>
-                  </p>
-                </div>
-              </div>
-
-              {/* Unified Activation & Payments History */}
-              <div className={`${cardCls} p-6 space-y-4`}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-extrabold">سجل التفعيلات والاشتراكات</h3>
-                    <p className={`text-[11px] ${mutedText}`}>
-                      يعرض جميع عمليات Google Play التلقائية، المنح الإداري، وأي طلبات سابقة.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
                     {[
-                      { id: "all", label: `الكل (${payments.length})` },
-                      { id: "google_play", label: `Google Play (${googlePlayActivations.length})` },
-                      { id: "admin", label: `منح إداري (${adminGrantActivations.length})` },
-                      ...(pendingPayments.length > 0
-                        ? [{ id: "pending", label: `طلبات سابقة معلّقة (${pendingPayments.length})` }]
-                        : []),
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setPaymentFilter(tab.id as any)}
-                        className={`px-3.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                          paymentFilter === tab.id
-                            ? "bg-[#2563EB] border-[#2563EB] text-white"
-                            : subBoxCls
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-right">
-                    <thead className={tableHeadCls}>
-                      <tr>
-                        <th className="py-3 px-4 font-bold">العميل</th>
-                        <th className="py-3 px-4 font-bold">المصدر / الطريقة</th>
-                        <th className="py-3 px-4 font-bold">المبلغ</th>
-                        <th className="py-3 px-4 font-bold">المرجع / ملاحظة</th>
-                        <th className="py-3 px-4 font-bold">الحالة / الإجراء</th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${tableDivideCls}`}>
-                      {filteredPayments.map((p) => {
-                        const isPlay = String(p.method || "").toLowerCase().includes("google play");
-                        const isAdminGrant =
-                          String(p.method || "").includes("إداري") ||
-                          String(p.method || "").toLowerCase().includes("admin");
-                        return (
-                          <tr key={p.id}>
-                            <td className="py-3.5 px-4">
-                              <p className="font-bold">{p.user_email}</p>
-                              <p className={`text-[10px] font-mono ${mutedText}`}>
-                                {p.created_at ? new Date(p.created_at).toLocaleDateString("ar-EG") : ""}
-                              </p>
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                                  isPlay
-                                    ? "bg-[#00875F]/15 text-[#00875F]"
-                                    : isAdminGrant
-                                    ? "bg-[#2563EB]/15 text-[#2563EB]"
-                                    : "bg-slate-500/10 text-slate-500"
-                                }`}
-                              >
-                                {isPlay
-                                  ? "Google Play تلقائي"
-                                  : isAdminGrant
-                                  ? "منح إداري مباشر"
-                                  : p.method}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 font-bold money-val">
-                              {Number(p.amount) > 0 ? `${p.amount} EGP` : "إداري (0)"}
-                            </td>
-                            <td className={`py-3.5 px-4 font-mono text-[11px] ${mutedText}`}>
-                              {p.reference_number || p.product_id || "—"}
-                            </td>
-                            <td className="py-3.5 px-4">
-                              {p.status === "pending" ? (
-                                <button
-                                  onClick={() => setReviewPayment(p)}
-                                  className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-600 font-extrabold"
-                                >
-                                  مراجعة وتفعيل
-                                </button>
-                              ) : (
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                    p.status === "approved"
-                                      ? "bg-[#10B981]/15 text-[#10B981]"
-                                      : "bg-rose-500/15 text-rose-500"
-                                  }`}
-                                >
-                                  {p.status === "approved" ? "مفعّل ✓" : "مرفوض"}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filteredPayments.length === 0 && (
-                        <tr>
-                          <td colSpan={5} className={`py-8 text-center ${mutedText}`}>
-                            لا توجد سجلات مطابقة لهذا الفلتر.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === "payments" && reviewPayment && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-2xl font-extrabold">مراجعة طلب سابق</h1>
-                  <p className={`text-xs ${mutedText} mt-1`}>{reviewPayment.user_email}</p>
-                </div>
-                <button
-                  onClick={() => setReviewPayment(null)}
-                  className={`px-4 py-2 rounded-2xl text-xs font-bold ${subBoxCls}`}
-                >
-                  رجوع للسجل
-                </button>
-              </div>
-              <div className={`${cardCls} p-6 max-w-xl space-y-4`}>
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <label className={`block mb-1 ${mutedText}`}>العميل</label>
-                    <div className={`p-3 ${subBoxCls} font-bold`}>{reviewPayment.user_email}</div>
-                  </div>
-                  <div>
-                    <label className={`block mb-1 ${mutedText}`}>مدة التفعيل</label>
-                    <select
-                      value={reviewDuration}
-                      onChange={(e) => setReviewDuration(e.target.value)}
-                      className={`w-full p-3 rounded-2xl font-bold ${inputCls}`}
-                    >
-                      <option value="monthly">شهر</option>
-                      <option value="yearly">سنة</option>
-                      <option value="lifetime">مدى الحياة</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex gap-2.5 pt-2">
-                  <button
-                    onClick={async () => {
-                      await fetch("/api/admin/subscriptions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "update_plan",
-                          paymentId: reviewPayment.id,
-                          userId: reviewPayment.user_id,
-                          billingCycle: reviewDuration,
-                          status: "approved",
-                        }),
-                      });
-                      setReviewPayment(null);
-                      setNotice("تم قبول الطلب وتفعيل الباقة بنجاح ✓");
-                      loadData();
-                    }}
-                    className="flex-1 py-3 rounded-2xl bg-[#10B981] text-[#06131F] text-xs font-extrabold"
-                  >
-                    قبول وتفعيل الباقة
-                  </button>
-                  <button
-                    onClick={async () => {
-                      await fetch("/api/admin/subscriptions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "update_plan",
-                          paymentId: reviewPayment.id,
-                          userId: reviewPayment.user_id,
-                          status: "rejected",
-                        }),
-                      });
-                      setReviewPayment(null);
-                      setNotice("تم رفض الطلب.");
-                      loadData();
-                    }}
-                    className={`px-5 py-3 rounded-2xl text-xs font-bold ${subBoxCls}`}
-                  >
-                    رفض الطلب
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ==================== 5. BROADCAST ==================== */}
-          {section === "broadcast" && (
-            <div className="space-y-5">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6">
-                <h1 className="text-2xl font-extrabold">
-                  {bcForm.display_style === "popup"
-                    ? "عرض ترويجي مصوّر لجمهور محدد."
-                    : "إشعارات فورية تصل لمركز إشعارات التطبيق وشاشة الهاتف."}
-                </h1>
-                <p className="text-xs text-blue-100 mt-1">
-                  اختر الجمهور المستهدف، أضف كود خصم أو صورة عرض، وشاهد المعاينة الحية قبل الإرسال.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!bcForm.title.trim() && !bcForm.message.trim() && !bcForm.image_url) return;
-                    setSendingBc(true);
-                    const res = await fetch("/api/admin/notifications", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(bcForm),
-                    });
-                    if (res.ok) {
-                      setBcForm({
-                        title: "",
-                        message: "",
-                        type: "offer",
-                        display_style: bcForm.display_style,
-                        target_scope: "all",
-                        targetIdentifier: "",
-                        promo_code: "",
-                        image_url: "",
-                        cta_label: "",
-                        cta_url: "",
-                        starts_at: "",
-                        ends_at: "",
-                        push_to_device: true,
-                      });
-                      setNotice("تم نشر وإرسال الإشعار بنجاح ✓");
-                      loadData();
-                    }
-                    setSendingBc(false);
-                  }}
-                  className={`lg:col-span-7 ${cardCls} p-6 space-y-4`}
-                >
-                  <div className={`grid grid-cols-2 p-1 ${subBoxCls}`}>
-                    <button
-                      type="button"
-                      onClick={() => setBcForm({ ...bcForm, display_style: "banner" })}
-                      className={`py-2.5 rounded-xl text-xs font-extrabold transition ${
-                        bcForm.display_style === "banner"
-                          ? "bg-[#2563EB] text-white shadow-sm"
-                          : mutedText
-                      }`}
-                    >
-                      شريط Banner داخل التطبيق
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBcForm({ ...bcForm, display_style: "popup" })}
-                      className={`py-2.5 rounded-xl text-xs font-extrabold transition ${
-                        bcForm.display_style === "popup"
-                          ? "bg-[#2563EB] text-white shadow-sm"
-                          : mutedText
-                      }`}
-                    >
-                      بطاقة Popup احتفالية
-                    </button>
-                  </div>
-
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                      عنوان الإشعار
-                    </label>
-                    <input
-                      value={bcForm.title}
-                      onChange={(e) => setBcForm({ ...bcForm, title: e.target.value })}
-                      placeholder="ملخص الشهر جاهز — راجع تقريرك المالي الآن!"
-                      className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                      تفاصيل الرسالة (اختياري)
-                    </label>
-                    <input
-                      value={bcForm.message}
-                      onChange={(e) => setBcForm({ ...bcForm, message: e.target.value })}
-                      placeholder="خصم خاص على الباقة السنوية عبر Google Play..."
-                      className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        الجمهور المستهدف
-                      </label>
-                      <select
-                        value={bcForm.target_scope}
-                        onChange={(e) => setBcForm({ ...bcForm, target_scope: e.target.value })}
-                        className={`w-full px-3 py-2.5 rounded-2xl text-xs font-bold ${inputCls}`}
-                      >
-                        <option value="all">جميع المستخدمين</option>
-                        <option value="free">مستخدمو Free فقط</option>
-                        <option value="plus">مشتركو Plus فقط</option>
-                        <option value="user">مستخدم محدد (بريد أو MZ-ID)</option>
-                      </select>
-                    </div>
-                    {bcForm.target_scope === "user" ? (
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          البريد أو User ID
-                        </label>
-                        <input
-                          value={bcForm.targetIdentifier}
-                          onChange={(e) =>
-                            setBcForm({ ...bcForm, targetIdentifier: e.target.value })
-                          }
-                          placeholder="MZ-10001 أو البريد"
-                          className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          كود الخصم المرفق
-                        </label>
-                        <input
-                          value={bcForm.promo_code}
-                          onChange={(e) =>
-                            setBcForm({ ...bcForm, promo_code: e.target.value.toUpperCase() })
-                          }
-                          placeholder="MIZAN20"
-                          className={`w-full px-3.5 py-2.5 rounded-2xl text-xs uppercase font-bold ${inputCls}`}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        نص زر الإجراء
-                      </label>
-                      <input
-                        value={bcForm.cta_label}
-                        onChange={(e) => setBcForm({ ...bcForm, cta_label: e.target.value })}
-                        placeholder="اكتشف Plus"
-                        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        صورة العرض (اختياري)
-                      </label>
-                      <label
-                        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs flex items-center justify-between cursor-pointer ${inputCls}`}
-                      >
-                        <span className="truncate">
-                          {bcForm.image_url ? "تم إرفاق التصميم ✓" : "اختيار صورة التصميم"}
-                        </span>
-                        <ImageIcon className="w-4 h-4 text-slate-400" />
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={handleImageUpload}
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        بداية الظهور
-                      </label>
-                      <input
-                        type="datetime-local"
-                        value={bcForm.starts_at}
-                        onChange={(e) => setBcForm({ ...bcForm, starts_at: e.target.value })}
-                        className={`w-full px-3 py-2 rounded-2xl text-xs ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        نهاية الظهور
-                      </label>
-                      <input
-                        type="datetime-local"
-                        value={bcForm.ends_at}
-                        onChange={(e) => setBcForm({ ...bcForm, ends_at: e.target.value })}
-                        className={`w-full px-3 py-2 rounded-2xl text-xs ${inputCls}`}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2">
-                    <div>
-                      <p className="text-xs font-extrabold">إرسال إشعار فوري على الهاتف (OS Push)</p>
-                      <p className={`text-[11px] ${mutedText}`}>
-                        يظهر في شريط إشعارات أندرويد ومركز إشعارات ميزان.
-                      </p>
-                    </div>
-                    <ToggleSwitch
-                      isDark={isDark}
-                      checked={bcForm.push_to_device !== false}
-                      onChange={() =>
-                        setBcForm({
-                          ...bcForm,
-                          push_to_device: !(bcForm.push_to_device !== false),
-                        })
-                      }
-                    />
-                  </div>
-
-                  <button
-                    disabled={sendingBc}
-                    className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold shadow-md transition"
-                  >
-                    {sendingBc ? "جارٍ الإرسال..." : "نشر وجدولة الإشعار الآن ✓"}
-                  </button>
-                </form>
-
-                {/* Live Phone Mockup Preview */}
-                <div className={`lg:col-span-5 ${cardCls} p-6 space-y-5`}>
-                  <h3 className="text-sm font-extrabold">معاينة حية على شاشة التطبيق</h3>
-                  <div className="rounded-[26px] bg-gradient-to-b from-[#0A2E9E] via-[#2563EB] to-[#F2F4F8] p-4 space-y-3 border border-blue-400/30">
-                    <div className="flex items-center justify-between text-white text-[10px] font-bold px-1">
-                      <span>Mizan AI 2.0</span>
-                      <span>9:41</span>
-                    </div>
-                    {bcForm.display_style === "banner" ? (
-                      <div className="p-3.5 rounded-2xl bg-white/95 text-[#0B1220] text-xs font-bold shadow-lg flex items-center justify-between gap-2">
-                        <span>{bcForm.title || "ملخص الشهر جاهز — شوف الصورة كاملة."}</span>
-                        <X className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      </div>
-                    ) : (
-                      <div className="rounded-2xl bg-[#0B1220] text-white p-5 space-y-3 text-center shadow-2xl">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E5C07B]/20 text-[#E5C07B] text-[10px] font-extrabold">
-                          MIZAN PLUS
-                        </span>
-                        <div className="flex justify-center">
-                          <MizanLogo variant="horizontal" size="sm" isDark={true} isAr={true} />
-                        </div>
-                        <h4 className="text-base font-extrabold leading-snug">
-                          {bcForm.title || "مساحة أكبر لفهم فلوسك."}
-                        </h4>
-                        <p className="text-[11px] text-slate-300">
-                          {bcForm.message || "عرض حصري لمشتركي ميزان AI."}
-                        </p>
-                        {bcForm.promo_code && (
-                          <div className="p-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-mono flex items-center justify-between">
-                            <span>{bcForm.promo_code}</span>
-                            <Copy className="w-3.5 h-3.5 text-slate-300" />
-                          </div>
-                        )}
-                        <div className="w-full py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-extrabold">
-                          {bcForm.cta_label || "اكتشف Plus"}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-2.5 pt-2 border-t border-slate-200/50">
-                    <h4 className={`text-xs font-extrabold ${mutedText}`}>آخر الإشعارات المرسلة</h4>
-                    {notifications.slice(0, 5).map((n) => (
+                      {
+                        sku: "mizan_plus_monthly",
+                        price: settings.plus_monthly_price,
+                      },
+                      {
+                        sku: "mizan_plus_yearly",
+                        price: settings.plus_yearly_price,
+                      },
+                      {
+                        sku: "mizan_plus_lifetime",
+                        price: settings.plus_lifetime_price,
+                      },
+                    ].map((item) => (
                       <div
-                        key={n.id}
-                        className="flex items-center justify-between gap-2 text-xs py-1.5"
+                        key={item.sku}
+                        className={`${softRowCls} rounded-[12px] px-3 py-2 flex items-center justify-between text-[12px]`}
                       >
-                        <div className="min-w-0">
-                          <p className="font-bold truncate">{n.title}</p>
-                          <p className={`text-[10px] ${mutedText}`}>
-                            {n.display_style} · {n.target_scope}
-                          </p>
-                        </div>
-                        <button
-                          onClick={async () => {
-                            await fetch("/api/admin/notifications", {
-                              method: "DELETE",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ id: n.id }),
-                            });
-                            loadData();
-                          }}
-                          className="text-rose-500 hover:underline text-[11px] font-bold shrink-0"
-                        >
-                          حذف
-                        </button>
+                        <span className="font-mono font-medium">
+                          {item.sku} ({item.price} ج.م)
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#10B981]">
+                          مفعّل تلقائياً
+                        </span>
                       </div>
                     ))}
                   </div>
-                </div>
-              </div>
-            </div>
-          )}
 
-          {/* ==================== 6. PROMOS ==================== */}
-          {section === "promos" && (
-            <div className="space-y-5">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6">
-                <h1 className="text-2xl font-extrabold">أكواد التفعيل والخصم المحدودة</h1>
-                <p className="text-xs text-blue-100 mt-1">
-                  أنشئ أكواد تمنح أيام Plus مجانية أو خصومات ترويجية لعملائك بحدود استخدام دقيقة.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!promoCode.trim()) return;
-                    setCreatingPromo(true);
-                    const res = await fetch("/api/admin/promos", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        code: promoCode.trim().toUpperCase(),
-                        reward_type: promoType,
-                        discount_percent: Number(promoDiscount) || 0,
-                        duration_days: Number(promoDays),
-                        max_uses: Number(promoMaxUses) || 100,
-                      }),
-                    });
-                    if (res.ok) {
-                      setPromoCode("");
-                      setNotice("تم إنشاء الكود بنجاح ✓");
-                      loadData();
-                    }
-                    setCreatingPromo(false);
-                  }}
-                  className={`lg:col-span-4 ${cardCls} p-6 space-y-4`}
-                >
-                  <h3 className="text-sm font-extrabold">إنشاء كود جديد</h3>
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>الكود</label>
-                    <input
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                      placeholder="WELCOME20"
-                      className={`w-full px-3.5 py-2.5 rounded-2xl text-xs uppercase font-extrabold ${inputCls}`}
-                    />
-                  </div>
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                      نوع المكافأة
-                    </label>
-                    <select
-                      value={promoType}
-                      onChange={(e) => setPromoType(e.target.value as any)}
-                      className={`w-full px-3 py-2.5 rounded-2xl text-xs font-bold ${inputCls}`}
-                    >
-                      <option value="activate_plus">تفعيل باقة Plus مجاناً</option>
-                      <option value="discount_percent">خصم نسبة مئوية %</option>
-                    </select>
-                  </div>
-                  {promoType === "discount_percent" ? (
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        نسبة الخصم %
-                      </label>
+                  {/* Compact Gift Promo Codes Generator */}
+                  <div className={`${cardCls} rounded-[26px] p-[18px] space-y-3`}>
+                    <h3 className="text-[15px] font-bold">أكواد الهدايا والتفعيل المجاني</h3>
+                    <div className="grid grid-cols-3 gap-2">
                       <input
-                        type="number"
-                        value={promoDiscount}
-                        onChange={(e) => setPromoDiscount(e.target.value)}
-                        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
+                        value={newPromoCode}
+                        onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                        placeholder="VIP2026"
+                        className={`${softRowCls} rounded-[12px] px-3 py-2 text-xs font-mono uppercase focus:outline-none`}
                       />
-                    </div>
-                  ) : (
-                    <div>
-                      <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                        مدة تفعيل Plus
-                      </label>
                       <select
-                        value={promoDays}
-                        onChange={(e) => setPromoDays(e.target.value)}
-                        className={`w-full px-3 py-2.5 rounded-2xl text-xs font-bold ${inputCls}`}
+                        value={newPromoDays}
+                        onChange={(e) => setNewPromoDays(e.target.value)}
+                        className={`${softRowCls} rounded-[12px] px-2.5 py-2 text-xs font-semibold focus:outline-none`}
                       >
-                        <option value="7">7 أيام</option>
-                        <option value="30">شهر كامل (30 يوم)</option>
-                        <option value="365">سنة كاملة (365 يوم)</option>
-                        <option value="0">مدى الحياة VIP</option>
+                        <option value="7">7 أيام Plus</option>
+                        <option value="30">30 يوم Plus</option>
+                        <option value="365">سنة Plus</option>
+                        <option value="0">مدى الحياة</option>
                       </select>
+                      <button
+                        type="button"
+                        disabled={promoBusy}
+                        onClick={async () => {
+                          if (!newPromoCode.trim()) return;
+                          setPromoBusy(true);
+                          const res = await fetch("/api/admin/promos", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              code: newPromoCode.trim().toUpperCase(),
+                              reward_type: "activate_plus",
+                              discount_percent: 0,
+                              duration_days: Number(newPromoDays),
+                              max_uses: Number(newPromoMax) || 100,
+                            }),
+                          });
+                          setPromoBusy(false);
+                          if (res.ok) {
+                            setNewPromoCode("");
+                            setNotice("تم إنشاء كود الإهداء بنجاح ✓");
+                            fetchPortalData();
+                          }
+                        }}
+                        className="rounded-[12px] bg-[#2563EB] text-white text-xs font-bold"
+                      >
+                        + إنشاء كود
+                      </button>
                     </div>
-                  )}
-                  <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                      الحد الأقصى للاستخدام
-                    </label>
-                    <input
-                      type="number"
-                      value={promoMaxUses}
-                      onChange={(e) => setPromoMaxUses(e.target.value)}
-                      className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                    />
-                  </div>
-                  <button
-                    disabled={creatingPromo}
-                    className="w-full py-3.5 rounded-2xl bg-[#2563EB] text-white text-xs font-extrabold shadow-md"
-                  >
-                    {creatingPromo ? "..." : "إنشاء الكود الآن"}
-                  </button>
-                </form>
-
-                <div className={`lg:col-span-8 ${cardCls} p-6 space-y-4 overflow-x-auto`}>
-                  <h3 className="text-sm font-extrabold">الأكواد الفعّالة ({promos.length})</h3>
-                  <table className="w-full text-xs text-right">
-                    <thead className={tableHeadCls}>
-                      <tr>
-                        <th className="py-3 px-3 font-bold">الكود</th>
-                        <th className="py-3 px-3 font-bold">الاستخدام</th>
-                        <th className="py-3 px-3 font-bold">الحالة</th>
-                        <th className="py-3 px-3 font-bold">إجراء</th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${tableDivideCls}`}>
-                      {promos.map((pr) => (
-                        <tr key={pr.id}>
-                          <td className="py-3 px-3 font-extrabold font-mono text-[#2563EB]">
-                            {pr.code}
-                          </td>
-                          <td className="py-3 px-3 money-val font-semibold">
-                            {pr.used_count} / {pr.max_uses}
-                          </td>
-                          <td className="py-3 px-3">
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] text-[10px] font-bold">
-                              {pr.used_count >= pr.max_uses ? "مكتمل" : "نشط"}
+                    {promos.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {promos.map((pr) => (
+                          <span
+                            key={pr.id}
+                            className={`${brandSoftRowCls} px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5`}
+                          >
+                            <span className="font-mono text-[#2563EB]">{pr.code}</span>
+                            <span className={mutedCls}>
+                              ({pr.used_count}/{pr.max_uses})
                             </span>
-                          </td>
-                          <td className="py-3 px-3">
                             <button
+                              type="button"
                               onClick={async () => {
                                 await fetch("/api/admin/promos", {
                                   method: "DELETE",
                                   headers: { "Content-Type": "application/json" },
                                   body: JSON.stringify({ id: pr.id }),
                                 });
-                                loadData();
+                                fetchPortalData();
                               }}
-                              className="text-rose-500 font-extrabold hover:underline"
+                              className="text-[#D94E4E] hover:opacity-80"
                             >
-                              حذف
+                              <X className="w-3 h-3" />
                             </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* ==================== 7. ANALYTICS, SETTINGS & AUDIT LOG ==================== */}
-          {section === "analytics" && (
-            <div className="space-y-6">
-              <div className="rounded-[28px] bg-gradient-to-l from-[#07268A] via-[#1D4ED8] to-[#3B76F6] text-white p-6 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-extrabold">
-                    {analyticsSubTab === "audience"
-                      ? "تحليلات الجمهور والديموغرافيا"
-                      : "إعدادات الأسعار، AdMob، الخصوصية وسجل الأمان"}
+          {/* ==================== ADMIN 04: FEATURE FLAGS, ADMOB & QUICK PRESETS ==================== */}
+          {tab === "features" && (
+            <div className="space-y-[20px]">
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    كل ميزة في التطبيق، تحت السيطرة
                   </h1>
-                  <p className="text-xs text-blue-100 mt-1">
-                    كل تعديل تحفظه هنا ينعكس لحظياً على تطبيق أندرويد وواجهة الويب.
+                  <p className="text-[13.5px] text-white/85">
+                    تحكم لحظي في مفاتيح الميزات (feature_flags)، إعلانات AdMob لمستخدمي Free، وقائمة الاشتراكات السريعة
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="grid grid-cols-2 p-1 rounded-2xl bg-white/15 border border-white/20">
-                    <button
-                      onClick={() => setAnalyticsSubTab("audience")}
-                      className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-                        analyticsSubTab === "audience"
-                          ? "bg-white text-[#1238B8]"
-                          : "text-blue-100"
-                      }`}
-                    >
-                      تحليلات الجمهور
-                    </button>
-                    <button
-                      onClick={() => setAnalyticsSubTab("control")}
-                      className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-                        analyticsSubTab === "control"
-                          ? "bg-white text-[#1238B8]"
-                          : "text-blue-100"
-                      }`}
-                    >
-                      إعدادات التحكم
-                    </button>
-                  </div>
-                  <button
-                    onClick={() => saveSettingsPayload(settings, "تم حفظ التغييرات وتطبيقها فوراً ✓")}
-                    disabled={savingSettings}
-                    className="px-4 py-2.5 rounded-2xl bg-[#10B981] text-[#06131F] text-xs font-extrabold shadow-md"
-                  >
-                    {savingSettings ? "..." : "حفظ التغييرات ✓"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => persistSettings(settings)}
+                  className="px-[22px] py-[12px] rounded-full bg-white text-[#2563EB] text-[13.5px] font-semibold hover:bg-blue-50 transition"
+                >
+                  {saving ? "جارٍ النشر..." : "حفظ ونشر الإعدادات فوراً"}
+                </button>
               </div>
 
-              {analyticsSubTab === "audience" && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <h3 className="text-sm font-extrabold">توزيع الدول</h3>
-                    {demographics.sortedCountries.map(([c, cnt]) => {
-                      const pct = Math.round((cnt / totalCount) * 100);
-                      return (
-                        <div key={c} className="space-y-1.5 text-xs">
-                          <div className="flex justify-between font-bold">
-                            <span>{c}</span>
-                            <span className="money-val text-[#2563EB]">{pct}%</span>
-                          </div>
-                          <div className="h-2.5 rounded-full bg-slate-500/15 overflow-hidden">
-                            <div
-                              className="h-full bg-[#2563EB] rounded-full"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px] items-start">
+                {/* Right Card: Global & Feature Flags */}
+                <div className={`lg:col-span-6 ${cardCls} rounded-[28px] p-[22px] space-y-3`}>
+                  <h2 className="text-[17px] font-bold mb-2">
+                    مفاتيح الميزات العامة (feature_flags)
+                  </h2>
 
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <h3 className="text-sm font-extrabold">الفئات العمرية</h3>
-                    {Object.entries(demographics.ages).map(([k, cnt]) => {
-                      const pct = Math.round((cnt / totalCount) * 100);
-                      return (
-                        <div key={k} className="space-y-1.5 text-xs">
-                          <div className="flex justify-between font-bold">
-                            <span>{k}</span>
-                            <span className="money-val text-[#10B981]">{pct}%</span>
-                          </div>
-                          <div className="h-2.5 rounded-full bg-slate-500/15 overflow-hidden">
-                            <div
-                              className="h-full bg-[#10B981] rounded-full"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <h3 className="text-sm font-extrabold">الجنس</h3>
-                    {[
-                      { label: "ذكر", cnt: demographics.genders.male },
-                      { label: "أنثى", cnt: demographics.genders.female },
-                      { label: "غير محدد", cnt: demographics.genders.unspecified },
-                    ].map((g) => {
-                      const pct = Math.round((g.cnt / totalCount) * 100);
-                      return (
-                        <div key={g.label} className="space-y-1.5 text-xs">
-                          <div className="flex justify-between font-bold">
-                            <span>{g.label}</span>
-                            <span className="money-val text-[#2563EB]">{pct}%</span>
-                          </div>
-                          <div className="h-2.5 rounded-full bg-slate-500/15 overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-l from-[#2563EB] to-[#10B981] rounded-full"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {analyticsSubTab === "control" && (
-                <div className="space-y-5">
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    <div className={`lg:col-span-7 ${cardCls} p-6 space-y-4`}>
-                      <h3 className="text-sm font-extrabold">
-                        الأسعار المرجعية لباقات Google Play والدعوات
-                      </h3>
-                      <div className="grid grid-cols-3 gap-3">
+                  {[
+                    {
+                      kind: "root",
+                      key: "ai_enabled_global",
+                      title: "الذكاء الاصطناعي الشامل (المستشار + OCR + الصوت)",
+                    },
+                    {
+                      kind: "root",
+                      key: "live_rates_enabled",
+                      title: "أسعار الذهب والعملات الحية (Market Pulse)",
+                    },
+                    {
+                      kind: "root",
+                      key: "referrals_enabled",
+                      title: "نظام دعوة الأصدقاء والمكافآت",
+                    },
+                    {
+                      kind: "root",
+                      key: "allow_new_signups",
+                      title: "السماح بإنشاء حسابات جديدة في التطبيق",
+                    },
+                    {
+                      kind: "flag",
+                      key: "wallets",
+                      title: "المحافظ البنكية والتحويل الداخلي",
+                    },
+                    {
+                      kind: "flag",
+                      key: "debts_split",
+                      title: "تقسيم الفاتورة بالذكاء الاصطناعي والديون",
+                    },
+                    {
+                      kind: "flag",
+                      key: "obligations",
+                      title: "الأقساط والاشتراكات الشهرية",
+                    },
+                    {
+                      kind: "flag",
+                      key: "savings_zakat",
+                      title: "محفظة الذهب والأصول وحاسبة الزكاة",
+                    },
+                    {
+                      kind: "flag",
+                      key: "tools_gameya",
+                      title: "الجمعيات ومواعيد القبض",
+                    },
+                    {
+                      kind: "flag",
+                      key: "simulator",
+                      title: "محاكي القرارات المالية قبل الشراء",
+                    },
+                  ].map((item) => {
+                    const isOn =
+                      item.kind === "root"
+                        ? settings[item.key] !== false
+                        : settings.feature_flags?.[item.key] !== false;
+                    return (
+                      <div
+                        key={item.key}
+                        className={`${softRowCls} rounded-[18px] px-4 py-3 flex items-center justify-between gap-3`}
+                      >
                         <div>
-                          <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                            الاشتراك الشهري
-                          </label>
-                          <input
-                            type="number"
-                            value={settings.plus_monthly_price}
-                            onChange={(e) =>
-                              setSettings({
-                                ...settings,
-                                plus_monthly_price: Number(e.target.value),
-                              })
-                            }
-                            className={`w-full px-3 py-2.5 rounded-2xl text-xs font-extrabold ${inputCls}`}
-                          />
+                          <p className="text-[13px] font-bold">{item.title}</p>
+                          <p className="text-[11px] font-mono text-[#2563EB]">{item.key}</p>
                         </div>
-                        <div>
-                          <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                            الاشتراك السنوي
-                          </label>
-                          <input
-                            type="number"
-                            value={settings.plus_yearly_price}
-                            onChange={(e) =>
-                              setSettings({
-                                ...settings,
-                                plus_yearly_price: Number(e.target.value),
-                              })
-                            }
-                            className={`w-full px-3 py-2.5 rounded-2xl text-xs font-extrabold ${inputCls}`}
-                          />
-                        </div>
-                        <div>
-                          <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                            مدى الحياة VIP
-                          </label>
-                          <input
-                            type="number"
-                            value={settings.plus_lifetime_price}
-                            onChange={(e) =>
-                              setSettings({
-                                ...settings,
-                                plus_lifetime_price: Number(e.target.value),
-                              })
-                            }
-                            className={`w-full px-3 py-2.5 rounded-2xl text-xs font-extrabold ${inputCls}`}
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          مكافأة الدعوة المكتملة (أيام Plus)
-                        </label>
-                        <input
-                          type="number"
-                          value={settings.referral_reward_days}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              referral_reward_days: Number(e.target.value),
-                            })
-                          }
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs font-extrabold ${inputCls}`}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between pt-2">
-                        <span className="text-xs font-extrabold">تفعيل الدعوات والمكافآت</span>
-                        <ToggleSwitch
+                        <BlueToggle
                           isDark={isDark}
-                          checked={settings.referrals_enabled !== false}
-                          onChange={() =>
-                            setSettings({
-                              ...settings,
-                              referrals_enabled: !(settings.referrals_enabled !== false),
-                            })
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    <div className={`lg:col-span-5 ${cardCls} p-6 space-y-4`}>
-                      <h3 className="text-sm font-extrabold">الإصدار والوصول</h3>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          أقل إصدار مسموح للتطبيق
-                        </label>
-                        <input
-                          value={settings.min_app_version || "1.0.0"}
-                          onChange={(e) =>
-                            setSettings({ ...settings, min_app_version: e.target.value })
-                          }
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs font-extrabold ${inputCls}`}
-                        />
-                      </div>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          رابط التحديث على متجر Google Play
-                        </label>
-                        <input
-                          value={settings.force_update_url || ""}
-                          onChange={(e) =>
-                            setSettings({ ...settings, force_update_url: e.target.value })
-                          }
-                          placeholder="https://play.google.com/store/apps/details?id=com.mizanai.mizan_ai"
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-xs font-extrabold">السماح بإنشاء حسابات جديدة</span>
-                        <ToggleSwitch
-                          isDark={isDark}
-                          checked={settings.allow_new_signups !== false}
-                          onChange={() =>
-                            setSettings({
-                              ...settings,
-                              allow_new_signups: !(settings.allow_new_signups !== false),
-                            })
-                          }
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-xs font-extrabold">وضع الصيانة</p>
-                          <p className={`text-[10px] ${mutedText}`}>يوقف الدخول مؤقتاً غير الأدمن.</p>
-                        </div>
-                        <ToggleSwitch
-                          isDark={isDark}
-                          checked={Boolean(settings.maintenance_mode)}
+                          checked={isOn}
                           onChange={() => {
-                            setEmergencyReason(settings.maintenance_message || "تحديث خدمات التطبيق");
-                            setEmergencyModal("maintenance");
+                            if (item.kind === "root") {
+                              setSettings({ ...settings, [item.key]: !isOn });
+                            } else {
+                              setSettings({
+                                ...settings,
+                                feature_flags: {
+                                  ...(settings.feature_flags || {}),
+                                  [item.key]: !isOn,
+                                },
+                              });
+                            }
                           }}
                         />
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })}
+                </div>
 
-                  {/* Google AdMob Control Panel */}
-                  <div className={`${cardCls} p-6 space-y-4`}>
+                {/* Left Stacked Cards: AdMob + Subscription Presets */}
+                <div className="lg:col-span-6 space-y-[18px]">
+                  <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3.5`}>
                     <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-sm font-extrabold">
-                          التحكم في إعلانات جوجل (Google AdMob)
-                        </h3>
-                        <p className={`text-[11px] ${mutedText} mt-0.5`}>
-                          تظهر لمستخدمي الباقة المجانية فقط وتختفي تلقائياً لمشتركي Plus.
-                        </p>
-                      </div>
-                      <ToggleSwitch
+                      <h2 className="text-[16.5px] font-bold">
+                        إعدادات إعلانات AdMob (تختفي تلقائياً لـ Plus)
+                      </h2>
+                      <BlueToggle
                         isDark={isDark}
                         checked={settings.ads_enabled_global !== false}
                         onChange={() =>
@@ -2357,626 +1829,886 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                      <div className={`${subBoxCls} p-4 space-y-3`}>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-xs font-extrabold">إعلان بانر أسفل التطبيق</p>
-                            <p className={`text-[10px] ${mutedText}`}>
-                              شريط إعلاني هادئ أسفل الشاشة.
-                            </p>
-                          </div>
-                          <ToggleSwitch
-                            isDark={isDark}
-                            checked={settings.ads_banner_enabled !== false}
-                            onChange={() =>
-                              setSettings({
-                                ...settings,
-                                ads_banner_enabled: !(settings.ads_banner_enabled !== false),
-                              })
-                            }
-                          />
-                        </div>
+                    <div className={`${softRowCls} rounded-[18px] p-4 space-y-2.5`}>
+                      <div className="flex items-center justify-between">
                         <div>
-                          <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                            أماكن ظهور البانر
-                          </label>
-                          <select
-                            value={settings.ads_banner_placement || "all"}
-                            onChange={(e) =>
-                              setSettings({ ...settings, ads_banner_placement: e.target.value })
-                            }
-                            className={`w-full px-3 py-2 rounded-xl text-xs font-bold ${inputCls}`}
-                          >
-                            <option value="all">كل الشاشات الرئيسية</option>
-                            <option value="home">الرئيسية فقط</option>
-                            <option value="transactions">المعاملات فقط</option>
-                          </select>
+                          <p className="text-[13px] font-bold">
+                            إعلان البانر السفلي (ads_banner_enabled)
+                          </p>
+                          <p className={`text-[11px] font-mono ${mutedCls}`}>
+                            {settings.admob_banner_id || "ca-app-pub-3940256099942544/6300978111"}
+                          </p>
                         </div>
-                      </div>
-
-                      <div className={`${subBoxCls} p-4 space-y-3`}>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-xs font-extrabold">إعلان كامل الشاشة (Interstitial)</p>
-                            <p className={`text-[10px] ${mutedText}`}>يظهر حسب المؤقت بالدقائق.</p>
-                          </div>
-                          <ToggleSwitch
-                            isDark={isDark}
-                            checked={settings.ads_interstitial_enabled !== false}
-                            onChange={() =>
-                              setSettings({
-                                ...settings,
-                                ads_interstitial_enabled: !(
-                                  settings.ads_interstitial_enabled !== false
-                                ),
-                              })
-                            }
-                          />
-                        </div>
-                        <div>
-                          <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                            الفاصل الزمني (بالدقائق)
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={60}
-                            value={settings.ads_interstitial_interval_min ?? 5}
-                            onChange={(e) =>
-                              setSettings({
-                                ...settings,
-                                ads_interstitial_interval_min: Math.max(
-                                  1,
-                                  Number(e.target.value) || 5
-                                ),
-                              })
-                            }
-                            className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold ${inputCls}`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          AdMob Banner Unit ID
-                        </label>
-                        <input
-                          value={settings.admob_banner_id || ""}
-                          onChange={(e) =>
-                            setSettings({ ...settings, admob_banner_id: e.target.value })
+                        <BlueToggle
+                          isDark={isDark}
+                          checked={settings.ads_banner_enabled !== false}
+                          onChange={() =>
+                            setSettings({
+                              ...settings,
+                              ads_banner_enabled: !(settings.ads_banner_enabled !== false),
+                            })
                           }
-                          placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs font-mono ${inputCls}`}
                         />
                       </div>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          AdMob Interstitial Unit ID
-                        </label>
+                      <input
+                        dir="ltr"
+                        value={settings.admob_banner_id || ""}
+                        onChange={(e) =>
+                          setSettings({ ...settings, admob_banner_id: e.target.value })
+                        }
+                        placeholder="Banner Unit ID (اختياري)"
+                        className={`w-full rounded-xl px-3 py-2 text-xs font-mono ${
+                          isDark ? "bg-[#0B0F14]" : "bg-white"
+                        } focus:outline-none`}
+                      />
+                    </div>
+
+                    <div className={`${softRowCls} rounded-[18px] p-4 space-y-2.5`}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-[13px] font-bold">
+                            الإعلان البيني الكامل (ads_interstitial)
+                          </p>
+                          <p className={`text-[11px] ${mutedCls}`}>
+                            كل {settings.ads_interstitial_interval_min || 5} دقائق لمستخدمي Free
+                          </p>
+                        </div>
+                        <BlueToggle
+                          isDark={isDark}
+                          checked={settings.ads_interstitial_enabled === true}
+                          onChange={() =>
+                            setSettings({
+                              ...settings,
+                              ads_interstitial_enabled: !settings.ads_interstitial_enabled,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
                         <input
+                          dir="ltr"
                           value={settings.admob_interstitial_id || ""}
                           onChange={(e) =>
-                            setSettings({ ...settings, admob_interstitial_id: e.target.value })
+                            setSettings({
+                              ...settings,
+                              admob_interstitial_id: e.target.value,
+                            })
                           }
-                          placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs font-mono ${inputCls}`}
+                          placeholder="Interstitial Unit ID"
+                          className={`col-span-2 rounded-xl px-3 py-2 text-xs font-mono ${
+                            isDark ? "bg-[#0B0F14]" : "bg-white"
+                          } focus:outline-none`}
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={settings.ads_interstitial_interval_min ?? 5}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              ads_interstitial_interval_min: Math.max(
+                                1,
+                                Number(e.target.value) || 5
+                              ),
+                            })
+                          }
+                          placeholder="دقائق"
+                          className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                            isDark ? "bg-[#0B0F14]" : "bg-white"
+                          } focus:outline-none`}
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Support & Quick Subscription Presets */}
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <h3 className="text-sm font-extrabold">الدعم وروابط السياسات</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          البريد الإلكتروني للدعم
-                        </label>
-                        <input
-                          value={settings.support_contact || ""}
-                          onChange={(e) =>
-                            setSettings({ ...settings, support_contact: e.target.value })
-                          }
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                        />
-                      </div>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          واتساب الدعم
-                        </label>
-                        <input
-                          value={settings.support_whatsapp || ""}
-                          onChange={(e) =>
-                            setSettings({ ...settings, support_whatsapp: e.target.value })
-                          }
-                          placeholder="+20..."
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                        />
-                      </div>
-                      <div>
-                        <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                          رابط سياسة الخصوصية الخارجي
-                        </label>
-                        <input
-                          value={settings.privacy_policy_url || ""}
-                          onChange={(e) =>
-                            setSettings({ ...settings, privacy_policy_url: e.target.value })
-                          }
-                          className={`w-full px-3 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Subscription Presets */}
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-extrabold">
-                          قوالب الاشتراكات الجاهزة وأسعارها في التطبيق
-                        </h3>
-                        <p className={`text-[11px] ${mutedText}`}>
-                          تظهر داخل قسم «الأقساط والاشتراكات» في تطبيق فلاتر تلقائياً.
-                        </p>
-                      </div>
-                      <button
-                        disabled={savingSettings}
-                        onClick={() =>
-                          saveSettingsPayload(
-                            settings,
-                            "تم حفظ قائمة الاشتراكات السريعة والأسعار ✓"
-                          )
-                        }
-                        className="px-4 py-2 rounded-2xl bg-[#2563EB] text-white text-xs font-extrabold shrink-0"
-                      >
-                        حفظ القوالب
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                      <input
-                        placeholder="الاسم بالعربي (مثال: شاهد VIP)"
-                        value={newPresetNameAr}
-                        onChange={(e) => setNewPresetNameAr(e.target.value)}
-                        className={`px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                      />
-                      <input
-                        placeholder="Name EN (e.g. Shahid VIP)"
-                        value={newPresetName}
-                        onChange={(e) => setNewPresetName(e.target.value)}
-                        className={`px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                      />
-                      <input
-                        type="number"
-                        placeholder="السعر الشهري"
-                        value={newPresetAmount}
-                        onChange={(e) => setNewPresetAmount(e.target.value)}
-                        className={`px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-                      />
+                  {/* Quick Subscription Presets (Matches Admin 04) */}
+                  <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3.5`}>
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-[16.5px] font-bold">
+                        الاشتراكات السريعة (subscription_presets)
+                      </h2>
                       <button
                         type="button"
-                        onClick={() => {
-                          const amt = Number(newPresetAmount);
-                          if ((!newPresetName.trim() && !newPresetNameAr.trim()) || !amt) return;
-                          const nextList = [
-                            ...(Array.isArray(settings.subscription_presets)
-                              ? settings.subscription_presets
-                              : []),
-                            {
-                              name: newPresetName.trim() || newPresetNameAr.trim(),
-                              nameAr: newPresetNameAr.trim() || newPresetName.trim(),
-                              amount: amt,
-                            },
-                          ];
-                          setSettings({ ...settings, subscription_presets: nextList });
-                          setNewPresetName("");
-                          setNewPresetNameAr("");
-                          setNewPresetAmount("");
-                        }}
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold ${subBoxCls}`}
+                        onClick={() => setShowAddPreset(!showAddPreset)}
+                        className="text-[12px] font-bold text-[#2563EB] flex items-center gap-1"
                       >
-                        + إضافة اشتراك سريع
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>إضافة اشتراك سريع</span>
                       </button>
                     </div>
 
-                    <div className="space-y-2">
-                      {(Array.isArray(settings.subscription_presets)
-                        ? settings.subscription_presets
-                        : []
-                      ).map((pr: any, idx: number) => (
-                        <div
-                          key={idx}
-                          className={`flex flex-wrap items-center gap-2 p-2.5 ${subBoxCls}`}
+                    {showAddPreset && (
+                      <div className={`${softRowCls} rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2`}>
+                        <input
+                          value={presetNameAr}
+                          onChange={(e) => setPresetNameAr(e.target.value)}
+                          placeholder="الاسم عربي"
+                          className={`rounded-xl px-3 py-2 text-xs ${
+                            isDark ? "bg-[#0B0F14]" : "bg-white"
+                          }`}
+                        />
+                        <input
+                          value={presetNameEn}
+                          onChange={(e) => setPresetNameEn(e.target.value)}
+                          placeholder="Name EN"
+                          className={`rounded-xl px-3 py-2 text-xs ${
+                            isDark ? "bg-[#0B0F14]" : "bg-white"
+                          }`}
+                        />
+                        <input
+                          type="number"
+                          value={presetPrice}
+                          onChange={(e) => setPresetPrice(e.target.value)}
+                          placeholder="السعر ج.م"
+                          className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                            isDark ? "bg-[#0B0F14]" : "bg-white"
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amt = Number(presetPrice);
+                            if ((!presetNameAr.trim() && !presetNameEn.trim()) || !amt) return;
+                            const nextList = [
+                              ...(Array.isArray(settings.subscription_presets)
+                                ? settings.subscription_presets
+                                : []),
+                              {
+                                name: presetNameEn.trim() || presetNameAr.trim(),
+                                nameAr: presetNameAr.trim() || presetNameEn.trim(),
+                                amount: amt,
+                              },
+                            ];
+                            setSettings({ ...settings, subscription_presets: nextList });
+                            setPresetNameAr("");
+                            setPresetNameEn("");
+                            setPresetPrice("");
+                            setShowAddPreset(false);
+                          }}
+                          className="rounded-xl bg-[#2563EB] text-white text-xs font-bold py-2"
                         >
-                          <input
-                            value={pr.nameAr || ""}
-                            onChange={(e) => {
-                              const list = [...settings.subscription_presets];
-                              list[idx] = { ...list[idx], nameAr: e.target.value };
-                              setSettings({ ...settings, subscription_presets: list });
-                            }}
-                            className={`flex-1 min-w-[120px] px-2.5 py-1.5 rounded-xl text-xs ${inputCls}`}
-                            placeholder="الاسم عربي"
-                          />
-                          <input
-                            value={pr.name || ""}
-                            onChange={(e) => {
-                              const list = [...settings.subscription_presets];
-                              list[idx] = { ...list[idx], name: e.target.value };
-                              setSettings({ ...settings, subscription_presets: list });
-                            }}
-                            className={`flex-1 min-w-[120px] px-2.5 py-1.5 rounded-xl text-xs ${inputCls}`}
-                            placeholder="Name EN"
-                          />
-                          <input
-                            type="number"
-                            value={pr.amount || 0}
-                            onChange={(e) => {
-                              const list = [...settings.subscription_presets];
-                              list[idx] = { ...list[idx], amount: Number(e.target.value) || 0 };
-                              setSettings({ ...settings, subscription_presets: list });
-                            }}
-                            className={`w-24 px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${inputCls}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const list = settings.subscription_presets.filter(
-                                (_: any, i: number) => i !== idx
-                              );
-                              setSettings({ ...settings, subscription_presets: list });
-                            }}
-                            className="px-2.5 py-1.5 rounded-xl text-rose-500 text-xs font-extrabold"
-                          >
-                            حذف
-                          </button>
-                        </div>
+                          إضافة ✓
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { name: "Netflix", amount: 165, builtin: true },
+                        { name: "Spotify", amount: 75, builtin: true },
+                        { name: "Shahid", amount: 120, builtin: true },
+                        { name: "ChatGPT", amount: 990, builtin: true },
+                        ...(Array.isArray(settings.subscription_presets)
+                          ? settings.subscription_presets.map((p: any, idx: number) => ({
+                              ...p,
+                              idx,
+                              builtin: false,
+                            }))
+                          : []),
+                      ].map((p: any, i: number) => (
+                        <span
+                          key={i}
+                          className={`${brandSoftRowCls} px-3.5 py-1.5 rounded-full text-[12px] font-semibold text-[#2563EB] inline-flex items-center gap-1.5`}
+                        >
+                          <span>
+                            {p.nameAr || p.name} · {p.amount} ج.م
+                          </span>
+                          {!p.builtin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const list = settings.subscription_presets.filter(
+                                  (_: any, j: number) => j !== p.idx
+                                );
+                                setSettings({ ...settings, subscription_presets: list });
+                              }}
+                              className="text-[#D94E4E]"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== ADMIN 05: NOTIFICATIONS & ANNOUNCEMENTS ==================== */}
+          {tab === "notifications" && (
+            <div className="space-y-[20px]">
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    الرسالة المناسبة، في وقتها 🔔
+                  </h1>
+                  <p className="text-[13.5px] text-white/85">
+                    إرسال إشعارات الإدارة (notifications) أو تحديث شريط الإعلان العلوي (announcement_text) مع معاينة حية على شاشة الموبايل
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={sendingNotif}
+                  onClick={async () => {
+                    if (!notifForm.title.trim() && !settings.announcement_text?.trim()) {
+                      setError("أدخل عنوان الإشعار أو نص شريط الإعلان العلوي أولاً.");
+                      return;
+                    }
+                    setSendingNotif(true);
+                    try {
+                      await fetch("/api/admin/settings", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(settings),
+                      });
+                      if (notifForm.title.trim()) {
+                        await fetch("/api/admin/notifications", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            ...notifForm,
+                            type: "offer",
+                          }),
+                        });
+                        setNotifForm((prev) => ({
+                          ...prev,
+                          title: "",
+                          message: "",
+                          image_url: "",
+                        }));
+                      }
+                      setNotice("تم نشر الإعلان وإرسال الإشعار لأجهزة العملاء فوراً ✓");
+                      fetchPortalData();
+                    } finally {
+                      setSendingNotif(false);
+                    }
+                  }}
+                  className="px-[22px] py-[12px] rounded-full bg-white text-[#2563EB] text-[13.5px] font-semibold hover:bg-blue-50 transition"
+                >
+                  {sendingNotif ? "جارٍ الإرسال..." : "جدولة وإرسال الإشعار الآن"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px] items-start">
+                {/* Composer Card (Right in RTL — Matches Admin 05) */}
+                <div className={`lg:col-span-8 ${cardCls} rounded-[28px] p-[24px] space-y-4`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-[18px] font-bold">إنشاء إشعار أو إعلان علوي جديد</h2>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: "all", label: `كل المستخدمين (${users.length})` },
+                        { id: "free", label: "مستخدمي Free فقط" },
+                        { id: "plus", label: "مشتركي Plus فقط" },
+                        { id: "user", label: "عميل محدد" },
+                      ].map((aud) => (
+                        <button
+                          key={aud.id}
+                          type="button"
+                          onClick={() =>
+                            setNotifForm({ ...notifForm, target_scope: aud.id as any })
+                          }
+                          className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold transition ${
+                            notifForm.target_scope === aud.id
+                              ? "bg-[#2563EB] text-white"
+                              : `${softRowCls} ${mutedCls}`
+                          }`}
+                        >
+                          {aud.label}
+                        </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Mandatory Privacy Policy Consent Publisher */}
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <div>
-                      <h3 className="text-sm font-extrabold">
-                        سياسة الخصوصية وشروط الاستخدام (إصدار v{settings.privacy_policy_version || 1})
-                      </h3>
-                      <p className={`text-[11px] ${mutedText}`}>
-                        عند النشر كتحديث إلزامي، تظهر شاشة الموافقة لجميع العملاء عند فتح التطبيق مع إشعار فوري.
-                      </p>
+                  {notifForm.target_scope === "user" && (
+                    <div className="space-y-1">
+                      <label className={`block text-[11.5px] ${mutedCls}`}>
+                        البريد الإلكتروني أو الكود (MZ-XXXXX)
+                      </label>
+                      <input
+                        value={notifForm.targetIdentifier}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, targetIdentifier: e.target.value })
+                        }
+                        placeholder="omar@gmail.com أو MZ-10001"
+                        className={`w-full ${softRowCls} rounded-[16px] px-4 py-3 text-[13px] focus:outline-none`}
+                      />
                     </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <label className={`block text-[11.5px] ${mutedCls}`}>
+                      نص شريط الإعلان في الرئيسية (announcement_text)
+                    </label>
+                    <input
+                      value={settings.announcement_text || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, announcement_text: e.target.value })
+                      }
+                      placeholder="🔥 خصم 40% على باقة Plus السنوية لفترة محدودة..."
+                      className={`w-full ${softRowCls} rounded-[16px] px-4 py-3 text-[13px] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className={`block text-[11.5px] ${mutedCls}`}>
+                      عنوان الإشعار المنبثق (notifications.title)
+                    </label>
+                    <input
+                      value={notifForm.title}
+                      onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })}
+                      placeholder="ملخص الشهر الجديد وصل ✨"
+                      className={`w-full ${softRowCls} rounded-[16px] px-4 py-3 text-[13px] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className={`block text-[11.5px] ${mutedCls}`}>
+                      محتوى الرسالة وتفاصيل الإشعار
+                    </label>
                     <textarea
-                      rows={7}
+                      rows={2}
+                      value={notifForm.message}
+                      onChange={(e) => setNotifForm({ ...notifForm, message: e.target.value })}
+                      placeholder="افتح ملخصك المالي الآن وشوف حققت كام في مؤشر التوازن ووفرت قد إيه!"
+                      className={`w-full ${softRowCls} rounded-[16px] px-4 py-3 text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <input
+                      value={notifForm.cta_label}
+                      onChange={(e) =>
+                        setNotifForm({ ...notifForm, cta_label: e.target.value })
+                      }
+                      placeholder="نص الزر (افتح الملخص الآن)"
+                      className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs focus:outline-none`}
+                    />
+                    <input
+                      value={notifForm.promo_code}
+                      onChange={(e) =>
+                        setNotifForm({
+                          ...notifForm,
+                          promo_code: e.target.value.toUpperCase(),
+                        })
+                      }
+                      placeholder="كود خصم (اختياري)"
+                      className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs font-mono uppercase focus:outline-none`}
+                    />
+                    <label
+                      className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs flex items-center justify-between cursor-pointer`}
+                    >
+                      <span className="truncate">
+                        {notifForm.image_url ? "تم إرفاق صورة ✓" : "صورة عرض (اختياري)"}
+                      </span>
+                      <ImageIcon className="w-4 h-4 text-[#2563EB]" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleBannerImageSelect}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {notifications.length > 0 && (
+                    <div className="pt-4 border-t border-slate-500/15 space-y-2">
+                      <p className={`text-xs font-bold ${mutedCls}`}>
+                        سجل الإشعارات النشطة ({notifications.length})
+                      </p>
+                      <div className="space-y-2 max-h-[210px] overflow-y-auto">
+                        {notifications.map((n) => (
+                          <div
+                            key={n.id}
+                            className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs`}
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold truncate">{n.title}</p>
+                              <p className={`text-[11px] ${mutedCls} truncate`}>
+                                {n.message || n.target_scope}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch("/api/admin/notifications", {
+                                  method: "DELETE",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ id: n.id }),
+                                });
+                                fetchPortalData();
+                              }}
+                              className="text-[#D94E4E] hover:opacity-80 p-1 shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Phone Preview inside Mizan App (Left in RTL — Matches Admin 05) */}
+                <div className={`lg:col-span-4 ${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                  <p className="text-[14px] font-bold text-[#2563EB] text-center">
+                    معاينة حية داخل تطبيق ميزان
+                  </p>
+                  <div className="rounded-[26px] p-4 min-h-[370px] bg-gradient-to-b from-[#0833C2] via-[#2563EB] to-[#DCE8FF] flex flex-col gap-3.5 shadow-inner">
+                    {/* Top Gold Announcement Strip */}
+                    <div className="rounded-[16px] bg-[#E8C47C] text-[#1E1607] px-3.5 py-2.5 text-[11.5px] font-bold leading-relaxed shadow-sm">
+                      {settings.announcement_text ||
+                        "🔥 خصم خاص على باقة Plus السنوية لفترة محدودة"}
+                    </div>
+
+                    {/* White In-App Notification Card */}
+                    <div className="rounded-[22px] bg-white text-[#0B1220] p-5 shadow-xl space-y-3 text-right">
+                      <h4 className="text-[16px] font-bold">
+                        {notifForm.title || "ملخص الشهر الجديد وصل ✨"}
+                      </h4>
+                      <p className="text-[12px] text-[#6B7280] leading-relaxed">
+                        {notifForm.message ||
+                          "افتح ملخصك المالي الآن وشوف حققت كام في مؤشر التوازن ووفرت قد إيه!"}
+                      </p>
+                      {notifForm.image_url && (
+                        <img
+                          src={notifForm.image_url}
+                          alt="Preview"
+                          className="w-full h-28 object-cover rounded-xl"
+                        />
+                      )}
+                      <div className="w-full py-2.5 rounded-full bg-[#2563EB] text-white text-[12.5px] font-semibold text-center">
+                        {notifForm.cta_label || "افتح الملخص الآن"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== ADMIN 06 & 09: PRICING, MANDATORY POLICY, MAINTENANCE & AUDIT LOG ==================== */}
+          {tab === "system" && (
+            <div className="space-y-[20px]">
+              <div
+                className="rounded-[30px] px-6 sm:px-[28px] py-[24px] text-white flex flex-wrap items-center justify-between gap-4"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(155deg, rgb(8, 51, 194) 4%, rgb(38, 99, 235) 52%, rgb(66, 138, 250) 91%)",
+                }}
+              >
+                <div className="space-y-1">
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.5px]">
+                    الأسعار، السياسات الإلزامية، وحماية النظام
+                  </h1>
+                  <p className="text-[13.5px] text-white/85">
+                    إدارة أسعار باقات Plus، سياسة الخصوصية الإلزامية، التحديث الإجباري، وسجل تحركات الإدارة (Audit Log)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => persistSettings(settings, "تم حفظ إعدادات النظام بنجاح ✓")}
+                  className="px-[22px] py-[12px] rounded-full bg-white text-[#2563EB] text-[13.5px] font-semibold hover:bg-blue-50 transition"
+                >
+                  {saving ? "جارٍ الحفظ..." : "حفظ إعدادات النظام"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-[18px] items-start">
+                {/* Right Column: Pricing Boxes + Mandatory Privacy Policy */}
+                <div className="lg:col-span-7 space-y-[18px]">
+                  <div className={`${cardCls} rounded-[28px] p-[22px] space-y-4`}>
+                    <h2 className="text-[17px] font-bold">
+                      أسعار باقات Plus ومكافأة الدعوات (app_settings)
+                    </h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        {
+                          key: "plus_monthly_price",
+                          label: "شهري",
+                          unit: "ج.م",
+                        },
+                        {
+                          key: "plus_yearly_price",
+                          label: "سنوي",
+                          unit: "ج.م",
+                        },
+                        {
+                          key: "plus_lifetime_price",
+                          label: "مدى الحياة",
+                          unit: "ج.م",
+                        },
+                        {
+                          key: "referral_reward_days",
+                          label: "مكافأة الدعوة",
+                          unit: "أيام Plus",
+                        },
+                      ].map((box) => (
+                        <div
+                          key={box.key}
+                          className={`${softRowCls} rounded-[18px] p-3.5 text-center space-y-1.5`}
+                        >
+                          <p className={`text-[11.5px] ${mutedCls}`}>{box.label}</p>
+                          <input
+                            type="number"
+                            value={settings[box.key] ?? 0}
+                            onChange={(e) =>
+                              setSettings({
+                                ...settings,
+                                [box.key]: Number(e.target.value) || 0,
+                              })
+                            }
+                            className="w-full bg-transparent text-center text-[18px] font-bold text-[#2563EB] tabular-nums focus:outline-none"
+                          />
+                          <p className="text-[11px] font-semibold text-[#2563EB]">{box.unit}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <input
+                        value={settings.support_contact || ""}
+                        onChange={(e) =>
+                          setSettings({ ...settings, support_contact: e.target.value })
+                        }
+                        placeholder="بريد الدعم الفني"
+                        className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs focus:outline-none`}
+                      />
+                      <input
+                        value={settings.support_whatsapp || ""}
+                        onChange={(e) =>
+                          setSettings({ ...settings, support_whatsapp: e.target.value })
+                        }
+                        placeholder="رقم واتساب الدعم (+20...)"
+                        className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs focus:outline-none`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Mandatory Privacy Policy Consent Gate Publisher */}
+                  <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3.5`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-[17px] font-bold">سياسة الخصوصية الإلزامية</h2>
+                      <span
+                        className={`${brandSoftRowCls} px-3 py-1 rounded-full text-[11.5px] font-mono font-semibold text-[#2563EB]`}
+                      >
+                        privacy_policy_version = {settings.privacy_policy_version || 1}
+                      </span>
+                    </div>
+                    <p className={`text-[12px] ${mutedCls}`}>
+                      رفع رقم الإصدار يُظهر بوابة الموافقة (ConsentGateScreen) إجبارياً لكل المستخدمين عند الفتح القادم للتطبيق:
+                    </p>
+                    <textarea
+                      rows={5}
                       value={settings.privacy_policy_text || ""}
                       onChange={(e) =>
                         setSettings({ ...settings, privacy_policy_text: e.target.value })
                       }
-                      placeholder="اكتب نص سياسة الخصوصية الكامل هنا..."
-                      className={`w-full p-3.5 rounded-2xl text-xs leading-6 ${inputCls}`}
+                      placeholder="يلتزم تطبيق ميزان AI بحماية بياناتك المالية محلياً وسحابياً، مع حفظ الصور والبصمة على جهازك فقط..."
+                      className={`w-full ${softRowCls} rounded-[18px] p-4 text-[12.5px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB]`}
                     />
                     <div className="flex flex-wrap gap-2.5">
                       <button
-                        disabled={savingSettings}
-                        onClick={() =>
-                          saveSettingsPayload(settings, "تم حفظ نص سياسة الخصوصية ✓")
-                        }
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold ${subBoxCls}`}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => persistSettings(settings, "تم حفظ نص سياسة الخصوصية ✓")}
+                        className={`px-4 py-2.5 rounded-full text-xs font-bold ${softRowCls}`}
                       >
                         حفظ النص فقط
                       </button>
                       <button
-                        disabled={savingSettings}
+                        type="button"
+                        disabled={saving}
                         onClick={async () => {
-                          const nextVer = Number(settings.privacy_policy_version || 1) + 1;
-                          const nextSettings = { ...settings, privacy_policy_version: nextVer };
-                          await saveSettingsPayload(
-                            nextSettings,
-                            `تم نشر سياسة الخصوصية (إصدار v${nextVer}) وإرسال إشعار للعملاء ✓`
+                          const nextVersion = Number(settings.privacy_policy_version || 1) + 1;
+                          await persistSettings(
+                            { ...settings, privacy_policy_version: nextVersion },
+                            `تم نشر سياسة الخصوصية الإلزامية (إصدار v${nextVersion}) ✓`
                           );
-                          await fetch("/api/admin/notifications", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              title: "تحديث سياسة الخصوصية",
-                              message:
-                                "قامت الإدارة بتحديث سياسة الخصوصية وشروط الاستخدام. يرجى مراجعتها والموافقة عليها للمتابعة.",
-                              type: "notification",
-                              display_style: "banner",
-                              target_scope: "all",
-                              push_to_device: true,
-                              is_active: true,
-                            }),
-                          }).catch(() => {});
-                          loadData();
                         }}
-                        className="px-4 py-2.5 rounded-2xl bg-[#2563EB] text-white text-xs font-extrabold shadow-md"
+                        className="px-5 py-2.5 rounded-full bg-[#2563EB] text-white text-xs font-semibold hover:bg-[#1D4ED8] transition"
                       >
-                        نشر تحديث إلزامي (v{Number(settings.privacy_policy_version || 1) + 1}) + إشعار للجميع
+                        رفع الإصدار إلى v{Number(settings.privacy_policy_version || 1) + 1} وإلزام الجميع بالموافقة
                       </button>
                     </div>
                   </div>
+                </div>
 
-                  {/* Admin Audit Log Card */}
-                  <div className={`${cardCls} p-6 space-y-4`}>
-                    <div className="flex items-center gap-2">
-                      <History className="w-4 h-4 text-[#2563EB]" />
-                      <h3 className="text-sm font-extrabold">سجل عمليات الإدارة والأمان (Audit Log)</h3>
+                {/* Left Column: Force Update + Full Maintenance Mode */}
+                <div className="lg:col-span-5 space-y-[18px]">
+                  <div className={`${cardCls} rounded-[28px] p-[22px] space-y-3.5`}>
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-[16.5px] font-bold">التحديث الإجباري للتطبيق</h2>
+                      <BlueToggle
+                        isDark={isDark}
+                        checked={Boolean(settings.force_update_enabled)}
+                        onChange={() => {
+                          setSafetyReason("تحديث أمني مهم متاح على متجر Google Play");
+                          setSafetyModal({ kind: "force_update" });
+                        }}
+                      />
                     </div>
-                    {auditLogs.length === 0 ? (
-                      <p className={`text-xs ${mutedText}`}>
-                        سيظهر هنا سجل التحويلات الإدارية وإجراءات الطوارئ فور تشغيل ملف الترقية{" "}
-                        <code className="font-mono">supabase-v16-google-play-and-redesign.sql</code>.
-                      </p>
-                    ) : (
-                      <div className="space-y-2 text-xs">
-                        {auditLogs.slice(0, 10).map((log) => (
-                          <div
-                            key={log.id}
-                            className={`${subBoxCls} px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2`}
-                          >
-                            <div>
-                              <span className="font-extrabold">{log.action}</span>
-                              {log.target && (
-                                <span className={`mx-1.5 font-mono text-[11px] text-[#2563EB]`}>
-                                  ({log.target})
-                                </span>
-                              )}
-                              {log.reason && (
-                                <p className={`text-[11px] ${mutedText}`}>{log.reason}</p>
-                              )}
-                            </div>
-                            <span className={`text-[10px] font-mono ${mutedText}`}>
-                              {log.created_at
-                                ? new Date(log.created_at).toLocaleString("ar-EG")
-                                : ""}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+
+                    <div className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs`}>
+                      <span className={mutedCls}>أقل إصدار مسموح (min_app_version)</span>
+                      <input
+                        dir="ltr"
+                        value={settings.min_app_version || "1.0.0"}
+                        onChange={(e) =>
+                          setSettings({ ...settings, min_app_version: e.target.value })
+                        }
+                        className="w-24 bg-transparent text-left font-mono font-bold text-[#2563EB] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className={`${softRowCls} rounded-[14px] px-3.5 py-2.5 space-y-1 text-xs`}>
+                      <span className={`block ${mutedCls}`}>رابط المتجر (force_update_url)</span>
+                      <input
+                        dir="ltr"
+                        value={settings.force_update_url || ""}
+                        onChange={(e) =>
+                          setSettings({ ...settings, force_update_url: e.target.value })
+                        }
+                        placeholder="https://play.google.com/store/apps/details?id=..."
+                        className="w-full bg-transparent text-left font-mono text-[#2563EB] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Maintenance Mode Card (Matches Admin 06 Rose Card) */}
+                  <div
+                    className={`rounded-[28px] p-[22px] space-y-3 border ${
+                      isDark
+                        ? "bg-[#221419] border-[#7F1D1D]"
+                        : "bg-[#FFF5F5] border-[#F3B5B5]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-[16.5px] font-bold text-[#D94E4E]">
+                        وضع الصيانة الشامل (maintenance)
+                      </h2>
+                      <BlueToggle
+                        isDark={isDark}
+                        checked={Boolean(settings.maintenance_mode)}
+                        onChange={() => {
+                          setSafetyReason(
+                            settings.maintenance_message ||
+                              "ترقية قاعدة بيانات Supabase وتحديث الخدمات"
+                          );
+                          setSafetyModal({ kind: "maintenance" });
+                        }}
+                      />
+                    </div>
+                    <p className={`text-[12px] leading-relaxed ${mutedCls}`}>
+                      عند التفعيل تظهر شاشة الصيانة المؤقتة لجميع المستخدمين مع استثناء حسابات Super Admin تلقائياً للاختبار الآمن.
+                    </p>
+                    <input
+                      value={settings.maintenance_message || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, maintenance_message: e.target.value })
+                      }
+                      placeholder="رسالة الصيانة للمستخدمين..."
+                      className={`w-full rounded-[14px] px-3.5 py-2.5 text-xs ${
+                        isDark ? "bg-[#140C0F] text-white" : "bg-white text-[#0B1220]"
+                      } focus:outline-none`}
+                    />
                   </div>
                 </div>
-              )}
+              </div>
+
+              {/* Admin 09: Full-Width Admin Audit Log Card */}
+              <div className={`${cardCls} rounded-[28px] p-[24px] space-y-3.5`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[18px] font-bold">
+                    سجل تحركات الإدارة (Admin Audit Log)
+                  </h2>
+                  <span
+                    className={`${brandSoftRowCls} px-3.5 py-1 rounded-full text-[11.5px] font-semibold text-[#2563EB]`}
+                  >
+                    قاعدة الحماية: plan_source = admin_grant لا يُلغى بواسطة مزامنة Google Play ✓
+                  </span>
+                </div>
+
+                {auditLogs.length === 0 ? (
+                  <p className={`text-xs py-4 ${mutedCls}`}>
+                    تُسجّل هنا تلقائياً جميع عمليات المنح الإداري وتعديلات النظام فور تنفيذها.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {auditLogs.slice(0, 12).map((log) => (
+                      <div
+                        key={log.id}
+                        className={`${softRowCls} rounded-[18px] px-4 py-3 flex flex-wrap items-center justify-between gap-2`}
+                      >
+                        <div>
+                          <p className="text-[13px] font-bold text-[#2563EB]">
+                            {log.action}{" "}
+                            {log.target ? (
+                              <span className="font-mono text-xs">({log.target})</span>
+                            ) : null}
+                          </p>
+                          <p className={`text-[11.5px] ${mutedCls}`}>
+                            بواسطة: {log.admin_email || "Super Admin"}
+                            {log.reason ? ` · السبب: ${log.reason}` : ""}
+                          </p>
+                        </div>
+                        <span className={`text-[11px] ${mutedCls}`}>
+                          {log.created_at
+                            ? new Date(log.created_at).toLocaleString("ar-EG")
+                            : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
-      {/* ==================== CUSTOMER DETAILS SLIDE-OVER DRAWER ==================== */}
-      {drawerUser && (
+      {/* ==================== ADMIN 09: HIGH-SAFETY CONFIRMATION MODALS ==================== */}
+      {safetyModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex justify-end"
-          onClick={() => setDrawerUser(null)}
+          onClick={() => setSafetyModal(null)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto shadow-2xl ${
-              isDark ? "bg-[#121821] text-white" : "bg-white text-[#0B1220]"
+            className={`w-full max-w-[500px] rounded-[28px] p-6 space-y-4 shadow-2xl border-2 ${
+              isDark ? "bg-[#121822]" : "bg-white"
+            } ${
+              safetyModal.kind === "delete_user"
+                ? "border-[#D94E4E]"
+                : "border-[#D9A441]"
             }`}
           >
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold">ملف العميل وتحويل الباقة</h2>
-                <button
-                  onClick={() => setDrawerUser(null)}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center ${subBoxCls}`}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="rounded-2xl bg-gradient-to-l from-[#07268A] to-[#2563EB] text-white p-4 flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 font-extrabold flex items-center justify-center text-lg">
-                  {(drawerUser.full_name || "م").charAt(0)}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold truncate">
-                    {drawerUser.full_name || "مستخدم"}
-                  </h3>
-                  <p className="text-[11px] text-blue-100 truncate">
-                    {drawerUser.user_code} · {drawerUser.email}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4 text-xs">
-                <div>
-                  <label className={`block font-bold mb-1.5 ${mutedText}`}>
-                    تحويل الباقة فوراً (بدون اشتراك متجر بلاي)
-                  </label>
-                  <select
-                    value={drawerPlan}
-                    onChange={(e) => setDrawerPlan(e.target.value)}
-                    className={`w-full p-3.5 rounded-2xl font-extrabold ${inputCls}`}
-                  >
-                    <option value="free">الباقة المجانية (Free)</option>
-                    <option value="monthly">Plus شهري (30 يوم)</option>
-                    <option value="yearly">Plus سنوي (365 يوم)</option>
-                    <option value="lifetime">Plus مدى الحياة VIP</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={`block font-bold mb-1.5 ${mutedText}`}>ملاحظة إدارية</label>
-                  <input
-                    value={drawerNote}
-                    onChange={(e) => setDrawerNote(e.target.value)}
-                    placeholder="سبب التعديل أو المنح..."
-                    className={`w-full p-3.5 rounded-2xl ${inputCls}`}
-                  />
-                </div>
-                <button
-                  onClick={async () => {
-                    await fetch("/api/admin/subscriptions", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        action: "update_plan",
-                        userId: drawerUser.id,
-                        billingCycle: drawerPlan,
-                        note: drawerNote,
-                        status: "approved",
-                      }),
-                    });
-                    setDrawerUser(null);
-                    setNotice("تم تحويل وتحديث باقة العميل بنجاح ✓");
-                    loadData();
-                  }}
-                  className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-extrabold shadow-md transition"
-                >
-                  حفظ وتطبيق الباقة فوراً ✓
-                </button>
-              </div>
-
-              <div className="space-y-3 pt-4 border-t border-slate-500/20">
-                <h4 className="text-xs font-extrabold">حالة الوصول والأمان</h4>
-                <div className="grid grid-cols-2 gap-2.5">
+            {safetyModal.kind === "delete_user" ? (
+              <>
+                <h3 className="text-[18px] font-bold text-[#D94E4E]">
+                  🗑️ تأكيد حذف حساب عميل نهائياً
+                </h3>
+                <p className={`text-[12.5px] leading-relaxed ${mutedCls}`}>
+                  سيتم حذف حساب «
+                  {safetyModal.targetUser?.full_name || safetyModal.targetUser?.email}» وجميع بياناته المالية من Supabase بلا رجعة. اكتب سبب الإجراء وكلمة{" "}
+                  <strong className="text-[#D94E4E]">DELETE</strong> أو{" "}
+                  <strong className="text-[#D94E4E]">حذف</strong> للتأكيد:
+                </p>
+                <input
+                  value={safetyReason}
+                  onChange={(e) => setSafetyReason(e.target.value)}
+                  placeholder="السبب للسجل الأمني..."
+                  className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs focus:outline-none`}
+                />
+                <input
+                  value={deleteConfirmWord}
+                  onChange={(e) => setDeleteConfirmWord(e.target.value)}
+                  placeholder='اكتب "DELETE" أو "حذف"'
+                  className="w-full rounded-[14px] px-3.5 py-2.5 text-xs bg-[#FDECEC] text-[#BE123C] font-bold focus:outline-none"
+                />
+                <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
+                    type="button"
+                    disabled={
+                      deleteConfirmWord.trim().toUpperCase() !== "DELETE" &&
+                      deleteConfirmWord.trim() !== "حذف"
+                    }
                     onClick={async () => {
-                      await fetch("/api/admin/subscriptions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "moderate_user",
-                          userId: drawerUser.id,
-                          accountStatus:
-                            drawerUser.account_status === "suspended" ? "active" : "suspended",
-                          suspendDays: 7,
-                          banReason: drawerNote || "مراجعة الحساب",
-                        }),
-                      });
-                      setDrawerUser(null);
-                      loadData();
-                    }}
-                    className={`py-2.5 rounded-2xl text-xs font-bold ${subBoxCls}`}
-                  >
-                    {drawerUser.account_status === "suspended" ? "فك الإيقاف" : "إيقاف مؤقت (7 أيام)"}
-                  </button>
-                  <button
-                    onClick={async () => {
-                      await fetch("/api/admin/subscriptions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "moderate_user",
-                          userId: drawerUser.id,
-                          accountStatus:
-                            drawerUser.account_status === "banned" ? "active" : "banned",
-                          banReason: drawerNote || "مخالفة الشروط",
-                        }),
-                      });
-                      setDrawerUser(null);
-                      loadData();
-                    }}
-                    className="py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-extrabold"
-                  >
-                    {drawerUser.account_status === "banned" ? "فك الحظر" : "حظر الحساب"}
-                  </button>
-                </div>
-                {drawerUser.role !== "admin" && (
-                  <button
-                    onClick={async () => {
-                      const confirmed = window.confirm(
-                        `هل أنت متأكد من حذف حساب «${
-                          drawerUser.full_name || drawerUser.email
-                        }» وجميع بياناته نهائياً؟ لا يمكن التراجع عن هذه الخطوة.`
-                      );
-                      if (!confirmed) return;
+                      const target = safetyModal.targetUser;
+                      if (!target) return;
                       const res = await fetch("/api/admin/users/delete", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ userId: drawerUser.id }),
+                        body: JSON.stringify({ userId: target.id, reason: safetyReason }),
                       });
-                      const json = await res.json().catch(() => ({}));
+                      setSafetyModal(null);
                       if (res.ok) {
-                        setDrawerUser(null);
                         setNotice("تم حذف حساب العميل وجميع بياناته نهائياً ✓");
-                        loadData();
+                        setSelectedUserId("");
+                        fetchPortalData();
                       } else {
-                        setError(json?.error || "تعذر حذف الحساب.");
+                        const j = await res.json().catch(() => ({}));
+                        setError(j?.error || "تعذر حذف الحساب.");
                       }
                     }}
-                    className="w-full py-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-extrabold transition"
+                    className="py-3 rounded-full bg-[#D94E4E] text-white text-xs font-bold disabled:opacity-40"
                   >
-                    حذف الحساب وجميع بياناته نهائياً
+                    حذف الحساب نهائياً
                   </button>
-                )}
-                <p className={`text-[11px] ${mutedText} p-3 ${subBoxCls}`}>
-                  تحويل الباقة من الإدارة محمي ولا يمسح معاملات أو محافظ العميل المسجلة.
+                  <button
+                    type="button"
+                    onClick={() => setSafetyModal(null)}
+                    className={`py-3 rounded-full text-xs font-bold ${softRowCls}`}
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-[18px] font-bold text-[#C9962B]">
+                  ⚠️{" "}
+                  {safetyModal.kind === "maintenance"
+                    ? settings.maintenance_mode
+                      ? "تأكيد إيقاف وضع الصيانة الشامل"
+                      : "تأكيد تفعيل وضع الصيانة الشامل"
+                    : settings.force_update_enabled
+                    ? "تأكيد إيقاف التحديث الإجباري"
+                    : "تأكيد تفعيل التحديث الإجباري للكل"}
+                </h3>
+                <p className={`text-[12.5px] leading-relaxed ${mutedCls}`}>
+                  {safetyModal.kind === "maintenance"
+                    ? `سيؤثر هذا الإجراء فوراً على جميع المستخدمين (${users.length} عميل) مع استثناء حسابات Super Admin.`
+                    : "سيُلزم جميع مستخدمي التطبيق بالتحديث من متجر Google Play قبل المتابعة."}
                 </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== EMERGENCY SAFETY CONFIRMATION MODAL ==================== */}
-      {emergencyModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setEmergencyModal(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`${cardCls} p-6 max-w-md w-full space-y-4 shadow-2xl text-center`}
-          >
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-extrabold">
-              {emergencyModal === "maintenance"
-                ? settings.maintenance_mode
-                  ? "إيقاف وضع الصيانة؟"
-                  : "تفعيل وضع الصيانة الشامل؟"
-                : settings.force_update_enabled
-                ? "إيقاف التحديث الإجباري؟"
-                : "تفعيل التحديث الإجباري للجميع؟"}
-            </h3>
-            <p className={`text-xs ${mutedText} leading-relaxed`}>
-              {emergencyModal === "maintenance"
-                ? "سيظهر تنبيه الصيانة لكل المستخدمين على الموبايل والويب ولن يتمكنوا من الدخول حتى إيقافه."
-                : "سيُطلب من جميع المستخدمين تحديث التطبيق من متجر Google Play قبل المتابعة."}
-            </p>
-            <div className="text-right">
-              <label className={`block text-[11px] font-bold mb-1 ${mutedText}`}>
-                سبب الإجراء (يُوثّق في سجل الأمان)
-              </label>
-              <input
-                value={emergencyReason}
-                onChange={(e) => setEmergencyReason(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-2xl text-xs ${inputCls}`}
-              />
-            </div>
-            <div className="space-y-2 pt-1">
-              <button
-                onClick={async () => {
-                  const nextSettings =
-                    emergencyModal === "maintenance"
-                      ? {
-                          ...settings,
-                          maintenance_mode: !settings.maintenance_mode,
-                          maintenance_message: emergencyReason,
-                        }
-                      : { ...settings, force_update_enabled: !settings.force_update_enabled };
-                  await saveSettingsPayload(nextSettings, "تم تطبيق إجراء الطوارئ فوراً ✓");
-                  setEmergencyModal(null);
-                }}
-                className="w-full py-3 rounded-2xl bg-rose-600 text-white text-xs font-extrabold"
-              >
-                {emergencyModal === "maintenance"
-                  ? "تأكيد تغيير وضع الصيانة"
-                  : "تأكيد تغيير التحديث الإجباري"}
-              </button>
-              <button
-                onClick={() => setEmergencyModal(null)}
-                className={`w-full py-3 rounded-2xl text-xs font-bold ${subBoxCls}`}
-              >
-                تراجع بدون تغيير
-              </button>
-            </div>
+                <input
+                  value={safetyReason}
+                  onChange={(e) => setSafetyReason(e.target.value)}
+                  placeholder="السبب لتوثيقه في سجل تحركات الإدارة..."
+                  className={`w-full ${softRowCls} rounded-[14px] px-3.5 py-2.5 text-xs focus:outline-none`}
+                />
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next =
+                        safetyModal.kind === "maintenance"
+                          ? {
+                              ...settings,
+                              maintenance_mode: !settings.maintenance_mode,
+                              maintenance_message:
+                                safetyReason || settings.maintenance_message,
+                            }
+                          : {
+                              ...settings,
+                              force_update_enabled: !settings.force_update_enabled,
+                            };
+                      setSafetyModal(null);
+                      await persistSettings(next, "تم تطبيق الإجراء وتوثيقه في سجل الأمان ✓");
+                    }}
+                    className="py-3 rounded-full bg-[#0B1220] text-white text-xs font-bold"
+                  >
+                    تأكيد التنفيذ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSafetyModal(null)}
+                    className={`py-3 rounded-full text-xs font-bold ${softRowCls}`}
+                  >
+                    تراجع
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

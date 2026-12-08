@@ -8,3 +8,6 @@ build/
 *.log
 android/app/build/
 android/.gradle/
+
+*.tsbuildinfo
+next-env.d.ts
