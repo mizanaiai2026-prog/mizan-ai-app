@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser(req);
 
     if (!user) {
       return NextResponse.json({ error: "يرجى تسجيل الدخول أولاً." }, { status: 401 });
@@ -64,14 +61,18 @@ export async function POST(req: Request) {
         : new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
       const billingCycle = isLifetime ? "lifetime" : days >= 360 ? "yearly" : "monthly";
 
-      await admin
+      const basePromoUpdate = {
+        plan: "plus",
+        plan_expires_at: expiresAt,
+        plan_billing_cycle: billingCycle,
+      };
+      const { error: promoProfErr } = await admin
         .from("profiles")
-        .update({
-          plan: "plus",
-          plan_expires_at: expiresAt,
-          plan_billing_cycle: billingCycle,
-        })
+        .update({ ...basePromoUpdate, plan_source: "promo" })
         .eq("id", user.id);
+      if (promoProfErr) {
+        await admin.from("profiles").update(basePromoUpdate).eq("id", user.id);
+      }
 
       await admin.from("promo_redemptions").insert({
         promo_id: promo.id,

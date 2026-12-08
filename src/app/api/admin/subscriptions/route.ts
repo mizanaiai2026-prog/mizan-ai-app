@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPlanExpired } from "@/lib/plan-limits";
 
 export const dynamic = "force-dynamic";
 
-async function verifyAdmin() {
+async function verifyAdmin(req?: Request) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return { error: "مفتاح SUPABASE_SERVICE_ROLE_KEY غير موجود في إعدادات Vercel", status: 500 };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser(req);
 
   if (!user) {
     return { error: "يرجى تسجيل الدخول أولاً", status: 401 };
@@ -37,26 +34,51 @@ async function verifyAdmin() {
   return { admin, user };
 }
 
-export async function GET() {
+async function logAdminAudit(
+  admin: any,
+  adminUser: any,
+  action: string,
+  target: string,
+  reason = ""
+) {
   try {
-    const auth = await verifyAdmin();
+    await admin.from("admin_audit_logs").insert({
+      admin_id: adminUser?.id || null,
+      admin_email: adminUser?.email || "",
+      action,
+      target,
+      reason,
+    });
+  } catch {
+    // Table is optional prior to running supabase-v16-google-play-and-redesign.sql
+  }
+}
+
+export async function GET(req: Request) {
+  try {
+    const auth = await verifyAdmin(req);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const { admin } = auth;
-    const [{ data: payments }, { data: usersRaw }, { data: promos }, { data: settingsRow }] =
-      await Promise.all([
-        admin.from("manual_payments").select("*").order("created_at", { ascending: false }),
-        admin
-          .from("profiles")
-          .select(
-            "id, user_code, email, full_name, country, age, gender, plan, plan_expires_at, plan_billing_cycle, account_status, suspended_until, ban_reason, role, ai_requests_used, created_at"
-          )
-          .order("created_at", { ascending: false }),
-        admin.from("promo_codes").select("*").order("created_at", { ascending: false }),
-        admin.from("app_settings").select("*").eq("id", "global").maybeSingle(),
-      ]);
+    const [
+      { data: payments },
+      { data: usersRaw },
+      { data: promos },
+      { data: settingsRow },
+      auditRes,
+    ] = await Promise.all([
+      admin.from("manual_payments").select("*").order("created_at", { ascending: false }),
+      admin.from("profiles").select("*").order("created_at", { ascending: false }),
+      admin.from("promo_codes").select("*").order("created_at", { ascending: false }),
+      admin.from("app_settings").select("*").eq("id", "global").maybeSingle(),
+      admin
+        .from("admin_audit_logs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(30),
+    ]);
 
     const users = await Promise.all(
       (usersRaw || []).map(async (u: any) => {
@@ -75,10 +97,11 @@ export async function GET() {
       payments: payments || [],
       users,
       promos: promos || [],
+      auditLogs: auditRes?.data || [],
       settings: settingsRow || {
-        plus_monthly_price: 99,
-        plus_yearly_price: 999,
-        plus_lifetime_price: 2499,
+        plus_monthly_price: 79,
+        plus_yearly_price: 599,
+        plus_lifetime_price: 1499,
         maintenance_mode: false,
         maintenance_message: "التطبيق تحت الصيانة حالياً، سنعود قريباً.",
         announcement_text: "",
@@ -95,7 +118,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const auth = await verifyAdmin();
+    const auth = await verifyAdmin(req);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -130,6 +153,7 @@ export async function POST(req: Request) {
         .eq("id", targetId);
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      await logAdminAudit(admin, adminUser, `تحديث حالة حساب (${status})`, targetId, reason);
       return NextResponse.json({ ok: true });
     }
 
@@ -145,14 +169,43 @@ export async function POST(req: Request) {
       if (authDelErr) {
         return NextResponse.json({ error: `فشل حذف الحساب: ${authDelErr.message}` }, { status: 500 });
       }
+      await logAdminAudit(admin, adminUser, "حذف حساب عميل نهائياً", targetId, String(body?.reason || ""));
       return NextResponse.json({ ok: true });
     }
 
     const paymentId: string | undefined = body?.paymentId;
-    const userId: string | undefined = body?.userId;
+    let userId: string | undefined = body?.userId;
+    const identifier: string = String(body?.identifier || "").trim();
+    const adminNote: string = String(body?.note || "").trim();
     const status: "approved" | "rejected" = body?.status || "approved";
     const billingCycle: "free" | "monthly" | "yearly" | "lifetime" =
       body?.billingCycle || (body?.plan === "free" ? "free" : "monthly");
+
+    // Allow Admin to directly convert/grant ANY account by email or user_code (MZ-XXXXX) without Play Store
+    let targetEmail = "";
+    if (!userId && identifier) {
+      const { data: foundUser } = await admin
+        .from("profiles")
+        .select("id, email, user_code")
+        .or(`email.ilike.${identifier},user_code.ilike.${identifier}`)
+        .maybeSingle();
+
+      if (!foundUser) {
+        return NextResponse.json(
+          { error: `لم يتم العثور على حساب بالمعرّف أو البريد (${identifier})` },
+          { status: 404 }
+        );
+      }
+      userId = foundUser.id;
+      targetEmail = foundUser.email || identifier;
+    } else if (userId) {
+      const { data: foundById } = await admin
+        .from("profiles")
+        .select("email")
+        .eq("id", userId)
+        .maybeSingle();
+      targetEmail = foundById?.email || "";
+    }
 
     if (paymentId) {
       const { error: payErr } = await admin
@@ -168,6 +221,7 @@ export async function POST(req: Request) {
       let plan: "free" | "plus" = "plus";
       let planExpiresAt: string | null = null;
       let cycleToSave: string = billingCycle;
+      const planSource = billingCycle === "free" ? "free" : "admin_grant";
 
       if (billingCycle === "free") {
         plan = "free";
@@ -184,19 +238,61 @@ export async function POST(req: Request) {
         planExpiresAt = null;
       }
 
-      const { error: profErr } = await admin
+      const baseUpdate = {
+        plan,
+        plan_expires_at: planExpiresAt,
+        plan_billing_cycle: cycleToSave,
+        updated_at: new Date().toISOString(),
+      };
+
+      let { error: profErr } = await admin
         .from("profiles")
-        .update({
-          plan,
-          plan_expires_at: planExpiresAt,
-          plan_billing_cycle: cycleToSave,
-          updated_at: new Date().toISOString(),
-        })
+        .update({ ...baseUpdate, plan_source: planSource })
         .eq("id", userId);
+
+      if (profErr) {
+        const retry = await admin.from("profiles").update(baseUpdate).eq("id", userId);
+        profErr = retry.error;
+      }
 
       if (profErr) {
         return NextResponse.json({ error: `فشل تحديث الباقة: ${profErr.message}` }, { status: 500 });
       }
+
+      // Record direct admin grant in subscription history so Admin can audit it anytime
+      if (!paymentId) {
+        const recordPayload = {
+          user_id: userId,
+          user_email: targetEmail,
+          plan,
+          method: billingCycle === "free" ? "تحويل إداري إلى Free" : "منح إداري مباشر (Admin Override)",
+          amount: 0,
+          status: "approved",
+          billing_cycle: cycleToSave,
+          reference_number: adminNote || `ADMIN-${cycleToSave.toUpperCase()}`,
+          admin_note: adminNote,
+        };
+        const { error: recErr } = await admin.from("manual_payments").insert(recordPayload);
+        if (recErr) {
+          await admin.from("manual_payments").insert({
+            user_id: userId,
+            user_email: targetEmail,
+            plan,
+            method: billingCycle === "free" ? "تحويل إداري إلى Free" : "منح إداري مباشر (Admin Override)",
+            amount: 0,
+            status: "approved",
+            reference_number: adminNote || `ADMIN-${cycleToSave.toUpperCase()}`,
+          });
+        }
+      }
+
+      await logAdminAudit(
+        admin,
+        adminUser,
+        `تحويل باقة عميل إلى (${cycleToSave})`,
+        targetEmail || userId,
+        adminNote || "منح إداري مباشر بدون متجر بلاي"
+      );
     }
 
     return NextResponse.json({ ok: true });
